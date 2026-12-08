@@ -1,0 +1,411 @@
+components:
+  schemas:
+    Credentials:
+      properties:
+        password:
+          minLength: 8
+          type: string
+        username:
+          type: string
+      required:
+        - username
+        - password
+      type: object
+    Item:
+      properties:
+        id:
+          format: int64
+          type: integer
+        name:
+          type: string
+        quantity:
+          format: int64
+          minimum: 0
+          type: integer
+        sku:
+          maxLength: 32
+          minLength: 3
+          type: string
+        status:
+          enum:
+            - active
+            - discontinued
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+        - sku
+        - name
+      type: object
+    StockAdjustment:
+      properties:
+        delta:
+          format: int64
+          type: integer
+        reason:
+          maxLength: 140
+          type: string
+      required:
+        - delta
+        - reason
+      type: object
+  securitySchemes:
+    ApiKeyAuth:
+      description: API key in the X-API-Key header (checked by middleware.APIKeyAuth)
+      in: header
+      name: X-API-Key
+      type: apiKey
+    BearerAuth:
+      bearerFormat: JWT
+      description: JWT bearer token in the Authorization header (checked by middleware.JWTProtected)
+      scheme: bearer
+      type: http
+info:
+  title: inventory-fiber
+  version: 1.0.0
+openapi: 3.0.3
+paths:
+  /api/v1/admin/export:
+    get:
+      description: Returns the whole inventory as CSV.
+      operationId: exportItems
+      responses:
+        "200":
+          content:
+            text/csv:
+              schema:
+                type: string
+          description: OK
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+      security:
+        - ApiKeyAuth: []
+      summary: Export items
+      tags:
+        - admin
+  /api/v1/auth/token:
+    post:
+      description: Exchanges credentials for a bearer token. (Credential checks are omitted in this example.)
+      operationId: issueToken
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  access_token:
+                    type: string
+                  error:
+                    type: boolean
+                  expires_in:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Bad Request
+      summary: Issue token
+      tags:
+        - auth
+  /api/v1/items:
+    get:
+      description: Returns a page of items.
+      operationId: listItems
+      parameters:
+        - in: query
+          name: page
+          schema:
+            format: int64
+            type: integer
+        - in: query
+          name: size
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  count:
+                    format: int64
+                    type: integer
+                  error:
+                    type: boolean
+                  items:
+                    items:
+                      $ref: '#/components/schemas/Item'
+                    type: array
+                type: object
+          description: OK
+      summary: List items
+      tags:
+        - items
+    post:
+      description: Adds an item to the inventory.
+      operationId: createItem
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Item'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  item:
+                    $ref: '#/components/schemas/Item'
+                type: object
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Create item
+      tags:
+        - items
+  /api/v1/items/{id}:
+    delete:
+      description: Removes an item.
+      operationId: deleteItem
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Bad Request
+        "404":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Not Found
+      security:
+        - BearerAuth: []
+      summary: Delete item
+      tags:
+        - items
+    get:
+      description: Returns one item.
+      operationId: getItem
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  item:
+                    $ref: '#/components/schemas/Item'
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Not Found
+      summary: Get item
+      tags:
+        - items
+    put:
+      description: Replaces an item.
+      operationId: updateItem
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Item'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  item:
+                    $ref: '#/components/schemas/Item'
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Not Found
+      security:
+        - BearerAuth: []
+      summary: Update item
+      tags:
+        - items
+  /api/v1/items/{id}/stock:
+    patch:
+      description: Adds or removes units of an item.
+      operationId: adjustStock
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockAdjustment'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  item:
+                    $ref: '#/components/schemas/Item'
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Not Found
+        "409":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: boolean
+                  msg:
+                    type: string
+                type: object
+          description: Conflict
+      security:
+        - BearerAuth: []
+      summary: Adjust stock
+      tags:
+        - items
+servers:
+  - description: Development server
+    url: http://localhost:8084

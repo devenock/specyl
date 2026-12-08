@@ -1,12 +1,14 @@
 # Example APIs
 
-Three complete REST APIs for testing and demonstrating `specyl` across different Go router libraries.
+Five complete REST APIs for testing and demonstrating `specyl` across different Go router libraries. Each one is also a regression fixture: `go test ./pkg/generator -run Golden` regenerates their docs and compares them with `pkg/generator/testdata/golden/`.
 
 | Example | Framework | Module |
 |---------|-----------|--------|
 | [`ecommerce-gin/`](ecommerce-gin/) | Gin | Users, Products, Analytics |
 | [`blog-chi/`](blog-chi/) | Chi | Authors, Posts, Analytics |
 | [`crm-gorilla/`](crm-gorilla/) | Gorilla Mux | Users, Contacts, Deals, Analytics |
+| [`bookstore-echo/`](bookstore-echo/) | Echo | Books, Reviews |
+| [`inventory-fiber/`](inventory-fiber/) | Fiber | Items, Auth |
 
 ---
 
@@ -46,6 +48,12 @@ go run .           # starts on :8081
 cd examples/crm-gorilla
 go mod tidy
 go run .           # starts on :8082
+
+cd examples/bookstore-echo
+go run .           # starts on :8083
+
+cd examples/inventory-fiber
+go run .           # starts on :8084
 ```
 
 ---
@@ -134,3 +142,19 @@ Each `generate` run overwrites the previous output and reflects the current stat
 - **`http.Method*` constants** — `Methods(http.MethodPost)` instead of string literals
 - **Per-subrouter middleware** — `contacts.Use(JWTMiddleware)` scoped to one group
 - **PATCH method** — `UpdateDealStage` on `/{id}/stage`
+
+### `bookstore-echo` — Echo (7 endpoints)
+
+- **Cross-package registration** — `main` creates the `/api` group and hands it to `handler.Register(g *echo.Group)`
+- **Per-route middleware** — `books.POST("", h.CreateBook, jwt)` marks only that route as protected
+- **Custom bind helpers** — `req.bind(c, &book)` decodes a request DTO that differs from the stored model
+- **Response constructors** — `c.JSON(201, newBookResponse(&b))` documents `bookResponse`, not `Book`
+- **Enums and validation** — `Genre` constants become an `enum`; `validate:"required,max=200"` becomes `required` + `maxLength`
+
+### `inventory-fiber` — Fiber (7 endpoints)
+
+- **Route functions in their own package** — `routes.PublicRoutes(app)` / `routes.PrivateRoutes(app)`
+- **Inline auth middleware** — `route.Post("/items", middleware.JWTProtected(), controllers.CreateItem)`
+- **`fiber.Map` responses** — map literals are typed from their values (`"item": item` → `$ref: Item`)
+- **Chained status** — `c.Status(fiber.StatusNotFound).JSON(...)`, `c.SendStatus(204)`, `fiber.NewError(404, ...)`
+- **Typed params** — `c.ParamsInt("id")` and `c.QueryInt("page", 1)` produce `integer` parameters
