@@ -1,7 +1,9 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 
@@ -24,11 +26,6 @@ func init() {
 
 func runInit(cmd *cobra.Command, args []string) error {
 	configPath := ".specyl.yaml"
-
-	if _, err := os.Stat(configPath); err == nil {
-		fmt.Printf("Configuration file already exists at %s\n", configPath)
-		return nil
-	}
 
 	projectPath := "."
 	if len(args) > 0 {
@@ -80,7 +77,7 @@ servers:
 
 # Auth middleware names (optional). When set, only these exact names
 # (case-insensitive) mark a route group as authenticated — overrides the
-# built-in "contains 'auth' or 'jwt'" heuristic entirely. Useful when that
+# built-in "contains 'auth', 'jwt' or 'apikey'" heuristic entirely. Useful when that
 # heuristic gets your middleware wrong, e.g. a false positive like
 # "AuthorMiddleware", or a false negative like "requireSession".
 # auth_middleware:
@@ -91,8 +88,25 @@ servers:
 verbose: false
 `
 
-	if err := os.WriteFile(configPath, []byte(defaultConfig), 0644); err != nil {
+	// O_EXCL makes the existence check and the create one atomic step, and refuses to
+	// follow a pre-existing (even dangling) symlink at configPath.
+	//
+	// 0644 is intentional: .specyl.yaml is a project file meant to be committed and read by
+	// teammates, editors and CI, and it holds no secrets (credentials never go in it).
+	f, err := os.OpenFile(configPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644) // #nosec G302 -- shared, secret-free project config; see above
+	if errors.Is(err, fs.ErrExist) {
+		fmt.Printf("Configuration file already exists at %s\n", configPath)
+		return nil
+	}
+	if err != nil {
 		return &exitCodeError{fmt.Errorf("failed to create config file: %w", err), ExitRuntimeError}
+	}
+	_, err = f.WriteString(defaultConfig)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return &exitCodeError{fmt.Errorf("failed to write config file: %w", err), ExitRuntimeError}
 	}
 
 	fmt.Printf("✅ Configuration file created: %s\n", configPath)

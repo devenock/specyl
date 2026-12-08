@@ -1,6 +1,6 @@
 module github.com/devenock/specyl
 
-go 1.26.8
+go 1.26.11
 
 require (
 	github.com/getkin/kin-openapi v0.135.0
@@ -34,5 +34,5 @@ require (
 	github.com/woodsbury/decimal128 v1.3.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.4 // indirect
 	golang.org/x/sys v0.47.0 // indirect
-	golang.org/x/text v0.28.0 // indirect
+	golang.org/x/text v0.41.0 // indirect
 )

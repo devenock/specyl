@@ -12,7 +12,7 @@ COPY . .
 RUN CGO_ENABLED=0 go build -ldflags="-s -w -X github.com/devenock/specyl/cmd.version=${VERSION}" -o /specyl .
 
 # Runtime stage
-FROM alpine:3.19
+FROM alpine:3.25
 RUN apk --no-cache add ca-certificates \
     && addgroup -S specyl && adduser -S specyl -G specyl
 COPY --from=builder /specyl /usr/local/bin/specyl

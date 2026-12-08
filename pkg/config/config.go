@@ -3,9 +3,12 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/devenock/specyl/internal/projectfs"
 )
 
 // Config represent application configuration
@@ -36,24 +39,8 @@ type ServerConfig struct {
 	Description string `yaml:"description"`
 }
 
-func readProjectFile(projectPath, name string) ([]byte, error) {
-	root, err := os.OpenRoot(projectPath)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	info, err := root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, os.ErrNotExist
-	}
-	return root.ReadFile(name)
-}
-
 func detectProjectName(projectPath string) string {
-	data, err := readProjectFile(projectPath, "go.mod")
+	data, err := projectfs.ReadFile(projectPath, "go.mod")
 	if err != nil {
 		return "API Documentation"
 	}
@@ -127,8 +114,16 @@ func checkOutputWithinWorkingDir(output string) error {
 	if err != nil {
 		return fmt.Errorf("resolve working directory: %w", err)
 	}
+	if cwd, err = filepath.EvalSymlinks(cwd); err != nil {
+		return fmt.Errorf("resolve working directory: %w", err)
+	}
 	absOutput, err := filepath.Abs(output)
 	if err != nil {
+		return fmt.Errorf("resolve output path %q: %w", output, err)
+	}
+	// Resolve symlinks too: a lexically in-tree path like ./docs can still point
+	// anywhere if docs is a symlink shipped by the project being scanned.
+	if absOutput, err = evalExistingSymlinks(absOutput); err != nil {
 		return fmt.Errorf("resolve output path %q: %w", output, err)
 	}
 	rel, err := filepath.Rel(cwd, absOutput)
@@ -141,6 +136,27 @@ func checkOutputWithinWorkingDir(output string) error {
 		)
 	}
 	return nil
+}
+
+// evalExistingSymlinks resolves symlinks in the longest existing prefix of the
+// absolute path p and re-appends the part that doesn't exist yet.
+func evalExistingSymlinks(p string) (string, error) {
+	var missing []string
+	for {
+		resolved, err := filepath.EvalSymlinks(p)
+		if err == nil {
+			return filepath.Join(append([]string{resolved}, missing...)...), nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return "", err
+		}
+		missing = append([]string{filepath.Base(p)}, missing...)
+		p = parent
+	}
 }
 
 // ShouldExclude checks if a path should be excluded

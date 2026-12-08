@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -75,5 +76,24 @@ func TestRunInit_NoFrameworkDetected(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `framework: ""`) {
 		t.Errorf("expected empty framework when none detected, got:\n%s", string(data))
+	}
+}
+
+func TestRunInit_DoesNotFollowDanglingSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks requires elevated privileges on Windows")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	target := filepath.Join(t.TempDir(), "created-outside")
+	if err := os.Symlink(target, filepath.Join(dir, ".specyl.yaml")); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runInit(initCmd, nil); err != nil {
+		t.Fatalf("runInit: %v", err)
+	}
+	if _, err := os.Lstat(target); !os.IsNotExist(err) {
+		t.Fatalf("runInit followed the .specyl.yaml symlink and created %s", target)
 	}
 }
