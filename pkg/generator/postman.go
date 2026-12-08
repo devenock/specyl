@@ -12,17 +12,17 @@ import (
 	"github.com/devenock/specyl/pkg/models"
 )
 
-// PostmanGenerator generates Postman collections
+// PostmanGenerator writes a Postman Collection v2.1.
 type PostmanGenerator struct {
 	config *config.Config
 }
 
-// NewPostmanGenerator creates a new Postman generator
+// NewPostmanGenerator returns a PostmanGenerator for cfg.
 func NewPostmanGenerator(cfg *config.Config) *PostmanGenerator {
 	return &PostmanGenerator{config: cfg}
 }
 
-// PostmanCollection represents a Postman collection
+// PostmanCollection is the root of collection.json.
 type PostmanCollection struct {
 	Info struct {
 		Name        string `json:"name"`
@@ -34,7 +34,7 @@ type PostmanCollection struct {
 	Variable []PostmanVariable `json:"variable,omitempty"`
 }
 
-// PostmanItem represents a Postman request or folder
+// PostmanItem is a request, or a folder when Item is set.
 type PostmanItem struct {
 	Name        string            `json:"name"`
 	Description string            `json:"description,omitempty"`
@@ -54,7 +54,7 @@ type PostmanResponse struct {
 	Body            string          `json:"body"`
 }
 
-// PostmanAuth represents Postman request/collection auth config
+// PostmanAuth is an auth block on the collection or a request. Type "noauth" opts a request out.
 type PostmanAuth struct {
 	Type   string              `json:"type"`
 	Bearer []PostmanAuthBearer `json:"bearer,omitempty"`
@@ -62,14 +62,14 @@ type PostmanAuth struct {
 	APIKey []PostmanAuthBearer `json:"apikey,omitempty"`
 }
 
-// PostmanAuthBearer is a single key/value pair inside an auth block (bearer, basic or apikey)
+// PostmanAuthBearer is one key/value pair inside an auth block, whatever the auth type.
 type PostmanAuthBearer struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
 	Type  string `json:"type"`
 }
 
-// PostmanRequest represents a Postman request
+// PostmanRequest is the request part of an item.
 type PostmanRequest struct {
 	Method      string          `json:"method"`
 	Header      []PostmanHeader `json:"header"`
@@ -79,7 +79,7 @@ type PostmanRequest struct {
 	Description string          `json:"description,omitempty"`
 }
 
-// PostmanHeader represents a request header
+// PostmanHeader is a request or example-response header.
 type PostmanHeader struct {
 	Key         string `json:"key"`
 	Value       string `json:"value"`
@@ -88,7 +88,7 @@ type PostmanHeader struct {
 	Disabled    bool   `json:"disabled,omitempty"`
 }
 
-// PostmanBody represents a request body
+// PostmanBody is a raw, urlencoded or formdata request body.
 type PostmanBody struct {
 	Mode       string                 `json:"mode"`
 	Raw        string                 `json:"raw,omitempty"`
@@ -105,7 +105,7 @@ type PostmanFormParam struct {
 	Src   string `json:"src,omitempty"`
 }
 
-// PostmanURL represents a request URL
+// PostmanURL is a request URL split into the parts Postman expects.
 type PostmanURL struct {
 	Raw      string            `json:"raw"`
 	Protocol string            `json:"protocol,omitempty"`
@@ -115,7 +115,7 @@ type PostmanURL struct {
 	Variable []PostmanVariable `json:"variable,omitempty"`
 }
 
-// PostmanQuery represents a query parameter
+// PostmanQuery is a query parameter.
 type PostmanQuery struct {
 	Key         string `json:"key"`
 	Value       string `json:"value"`
@@ -123,7 +123,7 @@ type PostmanQuery struct {
 	Disabled    bool   `json:"disabled,omitempty"`
 }
 
-// PostmanVariable represents a variable
+// PostmanVariable is a collection or path variable.
 type PostmanVariable struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
@@ -139,7 +139,7 @@ func (g *PostmanGenerator) Render(spec *models.APISpec) (map[string][]byte, erro
 	return map[string][]byte{"collection.json": data}, nil
 }
 
-// Generate creates a Postman collection
+// Generate renders the collection and writes it to the output directory.
 func (g *PostmanGenerator) Generate(spec *models.APISpec) error {
 	files, err := g.Render(spec)
 	if err != nil {
@@ -150,12 +150,11 @@ func (g *PostmanGenerator) Generate(spec *models.APISpec) error {
 	}
 	if !g.config.Quiet {
 		fmt.Printf("   📄 Postman Collection: %s\n", filepath.Join(g.config.Output, "collection.json"))
-		fmt.Println("   💡 Import this file into Postman to use the collection")
 	}
 	return nil
 }
 
-// convertToPostman converts APISpec to Postman collection format
+// convertToPostman builds the collection, with auth inherited from the most-used scheme.
 func (g *PostmanGenerator) convertToPostman(spec *models.APISpec) *PostmanCollection {
 	collection := &PostmanCollection{}
 
@@ -163,7 +162,6 @@ func (g *PostmanGenerator) convertToPostman(spec *models.APISpec) *PostmanCollec
 	collection.Info.Description = spec.Description
 	collection.Info.Schema = "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 
-	// Collection-level variables: baseUrl + bearerToken placeholder
 	baseURL := ""
 	if len(spec.Servers) > 0 {
 		baseURL = spec.Servers[0].URL
@@ -181,11 +179,10 @@ func (g *PostmanGenerator) convertToPostman(spec *models.APISpec) *PostmanCollec
 		collection.Auth = postmanAuth(name, schemes[name])
 	}
 
-	// Group endpoints by tags or create a flat structure
+	// One folder per tag; a single tag (or none) stays flat.
 	endpointsByTag := g.groupEndpointsByTag(spec.Endpoints)
 
 	if len(endpointsByTag) > 1 {
-
 		tags := make([]string, 0, len(endpointsByTag))
 		for tag := range endpointsByTag {
 			tags = append(tags, tag)
@@ -202,7 +199,6 @@ func (g *PostmanGenerator) convertToPostman(spec *models.APISpec) *PostmanCollec
 			collection.Item = append(collection.Item, folder)
 		}
 	} else {
-		// Flat structure
 		for _, endpoint := range spec.Endpoints {
 			collection.Item = append(collection.Item, g.convertEndpointToItem(endpoint, spec))
 		}
@@ -211,7 +207,7 @@ func (g *PostmanGenerator) convertToPostman(spec *models.APISpec) *PostmanCollec
 	return collection
 }
 
-// groupEndpointsByTag groups endpoints by their tags
+// groupEndpointsByTag files each endpoint under its first tag, or "Endpoints" when it has none.
 func (g *PostmanGenerator) groupEndpointsByTag(endpoints []models.Endpoint) map[string][]models.Endpoint {
 	grouped := make(map[string][]models.Endpoint)
 
@@ -654,7 +650,6 @@ func (g *PostmanGenerator) generateExampleFromSchema(schema models.Schema, compo
 }
 
 func (g *PostmanGenerator) generateExample(schema models.Schema, componentSchemas map[string]models.Schema, seenRefs map[string]bool) interface{} {
-	// Resolve $ref before doing anything else.
 	if schema.Ref != "" {
 		refName := strings.TrimPrefix(schema.Ref, "#/components/schemas/")
 		if seenRefs[refName] {

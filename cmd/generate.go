@@ -54,7 +54,7 @@ func init() {
 	generateCmd.Flags().String("description", "", "API description")
 	generateCmd.Flags().Bool("dry-run", false, "analyze and show what would be generated without writing files")
 	generateCmd.Flags().Bool("show-config", false, "print effective config (file + env + flags) and exit")
-	generateCmd.Flags().Bool("serve", true, "after generating (swagger only), serve docs locally and open them in your browser; pass --serve=false to skip")
+	generateCmd.Flags().Bool("serve", true, "after generating (swagger only, interactive terminals only), serve docs locally and open them in your browser; pass --serve=false to skip")
 	generateCmd.Flags().Bool("write-annotations", false, "write swag-style comment blocks above handler functions (same-file handlers only)")
 	generateCmd.Flags().Bool("skip-build-check", false, "skip the 'go vet ./...' pre-flight check against the target project")
 	generateCmd.Flags().Bool("check", false, "don't write anything; exit with code 3 if the files in --output are missing or out of date")
@@ -68,7 +68,7 @@ func init() {
 	_ = viper.BindPFlag("no-interactive", generateCmd.Flags().Lookup("no-interactive"))
 	_ = viper.BindPFlag("exclude", generateCmd.Flags().Lookup("exclude"))
 	_ = viper.BindPFlag("tags", generateCmd.Flags().Lookup("tags"))
-	_ = viper.BindPFlag("base-path", generateCmd.Flags().Lookup("base-path"))
+	_ = viper.BindPFlag("base_path", generateCmd.Flags().Lookup("base-path"))
 	_ = viper.BindPFlag("title", generateCmd.Flags().Lookup("title"))
 	_ = viper.BindPFlag("version", generateCmd.Flags().Lookup("version"))
 	_ = viper.BindPFlag("description", generateCmd.Flags().Lookup("description"))
@@ -77,7 +77,7 @@ func init() {
 	_ = viper.BindPFlag("serve", generateCmd.Flags().Lookup("serve"))
 	_ = viper.BindPFlag("write-annotations", generateCmd.Flags().Lookup("write-annotations"))
 	_ = viper.BindPFlag("skip-build-check", generateCmd.Flags().Lookup("skip-build-check"))
-	_ = viper.BindPFlag("required-by-default", generateCmd.Flags().Lookup("required-by-default"))
+	_ = viper.BindPFlag("required_by_default", generateCmd.Flags().Lookup("required-by-default"))
 	_ = viper.BindPFlag("check", generateCmd.Flags().Lookup("check"))
 	_ = viper.BindPFlag("strict", generateCmd.Flags().Lookup("strict"))
 
@@ -85,7 +85,6 @@ func init() {
 }
 
 func runGenerate(cmd *cobra.Command, args []string) error {
-	// Determine project path
 	projectPath := "."
 	if len(args) > 0 {
 		projectPath = args[0]
@@ -98,7 +97,7 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 		Framework:         viper.GetString("framework"),
 		Exclude:           viper.GetStringSlice("exclude"),
 		Tags:              viper.GetStringSlice("tags"),
-		BasePath:          viper.GetString("base-path"),
+		BasePath:          viper.GetString("base_path"),
 		Title:             viper.GetString("title"),
 		Version:           viper.GetString("version"),
 		Description:       viper.GetString("description"),
@@ -107,20 +106,17 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 		Quiet:             viper.GetBool("quiet"),
 		WriteAnnotations:  viper.GetBool("write-annotations"),
 		SkipBuildCheck:    viper.GetBool("skip-build-check"),
-		RequiredByDefault: viper.GetBool("required-by-default"),
+		RequiredByDefault: viper.GetBool("required_by_default"),
 		OutputFromFlag:    cmd.Flags().Changed("output"),
 	}
-	// Load servers from config file (viper unmarshals .specyl.yaml "servers" key)
 	_ = viper.UnmarshalKey("servers", &cfg.Servers)
 	_ = viper.UnmarshalKey("auth_middleware", &cfg.AuthMiddleware)
 
-	// --show-config: print effective config and exit (before interactive so no prompt)
 	if viper.GetBool("show-config") {
 		printShowConfig(cfg)
 		return nil
 	}
 
-	// Interactive mode: skip if --no-interactive/-y or if --type is already set
 	quiet := viper.GetBool("quiet")
 	useInteractive := viper.GetBool("interactive") && !viper.GetBool("no-interactive") && cfg.DocType == ""
 	if useInteractive && !isInteractiveTerminal(os.Stdin) {
@@ -131,7 +127,6 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 	}
 	if useInteractive {
 		if cfgFile == "" && viper.ConfigFileUsed() == "" {
-			// Config file not found; suggest init (only in interactive)
 			if !quiet {
 				fmt.Fprintln(os.Stderr, "Tip: run 'specyl init' to create .specyl.yaml with defaults.")
 			}
@@ -141,7 +136,6 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Validate configuration
 	if err := cfg.Validate(); err != nil {
 		return &exitCodeError{fmt.Errorf("invalid configuration: %w", err), ExitUsageError}
 	}
@@ -150,7 +144,6 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 		runBuildCheck(cfg, quiet)
 	}
 
-	// --dry-run: analyze and report, do not write files
 	if viper.GetBool("dry-run") {
 		return runDryRun(cfg, quiet)
 	}
@@ -164,7 +157,6 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 			fmt.Printf("   Framework: %s\n", cfg.Framework)
 		}
 
-		// Analyze codebase
 		fmt.Println("📊 Analyzing codebase...")
 	}
 	apiAnalyzer := analyzer.NewAnalyzer(cfg)
@@ -214,7 +206,6 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 	printCoverage(os.Stderr, len(apiSpec.Endpoints), apiAnalyzer, cfg.Verbose, quiet)
 	strictErr := strictCheck(apiAnalyzer)
 
-	// --write-annotations: write swag comments above handler functions.
 	if cfg.WriteAnnotations {
 		n, err := annotations.WriteSwagAnnotations(cfg.ProjectPath, apiSpec.Endpoints, cfg.BasePath, apiSpec.TypePackageName)
 		if err != nil && !quiet {
@@ -236,13 +227,13 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 	}
 
 	if cfg.DocType == "swagger" && !quiet {
-		if viper.GetBool("serve") {
+		// The preview needs a person at a browser; in CI it would only stall the job.
+		if viper.GetBool("serve") && isInteractiveTerminal(os.Stdout) {
 			return runServeDocs(cmd.Context(), cfg.Output, quiet, apiAnalyzer.DetectedPort())
 		}
 		fmt.Printf("   Open %s in your browser to view it.\n", filepath.Join(cfg.Output, "index.html"))
 	}
 
-	// Postman: tell the user where the file is and how to import it.
 	if cfg.DocType == "postman" {
 		printPostmanInstructions(cfg.Output, quiet)
 	}
@@ -453,8 +444,7 @@ func strictCheck(a *analyzer.Analyzer) error {
 	return nil
 }
 
-// printCoverage reports which endpoints the analyzer could not fully document, so gaps are visible
-// instead of silently shipped as placeholder responses.
+// printCoverage lists the endpoints the analyzer could not fully document.
 func printCoverage(w io.Writer, total int, a *analyzer.Analyzer, verbose, quiet bool) {
 	gaps := a.Gaps()
 	skipped := a.SkippedModules()

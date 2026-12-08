@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/spf13/viper"
 )
 
 func captureStderr(t *testing.T, fn func()) string {
@@ -86,5 +88,30 @@ func TestInitConfig_MissingConfigFileIsSilent(t *testing.T) {
 	out := captureStderr(t, initConfig)
 	if out != "" {
 		t.Errorf("a missing (as opposed to malformed) config file is the common case and must stay silent; got:\n%s", out)
+	}
+}
+
+// Multi-word settings must use the snake_case keys `specyl init` writes,
+// not the flag names.
+func TestInitConfig_ReadsSnakeCaseKeys(t *testing.T) {
+	dir := t.TempDir()
+	withWorkingDir(t, dir)
+	oldCfgFile := cfgFile
+	cfgFile = ""
+	t.Cleanup(func() {
+		cfgFile = oldCfgFile
+		_ = os.WriteFile(".specyl.yaml", nil, 0o644)
+		initConfig()
+	})
+	if err := os.WriteFile(".specyl.yaml", []byte("base_path: /api\nrequired_by_default: true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	initConfig()
+
+	if got := viper.GetString("base_path"); got != "/api" {
+		t.Errorf("base_path = %q, want /api", got)
+	}
+	if !viper.GetBool("required_by_default") {
+		t.Error("required_by_default was not read from the config file")
 	}
 }
