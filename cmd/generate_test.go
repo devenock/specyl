@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
@@ -67,13 +68,16 @@ func pingHandler(c *gin.Context) {
 
 func TestPrintShowConfig(t *testing.T) {
 	cfg := &config.Config{
-		ProjectPath: "/tmp/proj",
-		Output:      "./docs",
-		DocType:     "swagger",
-		Framework:   "gin",
-		Title:       "My API",
-		Version:     "1.2.3",
-		Servers:     []config.ServerConfig{{URL: "http://localhost:8080", Description: "dev"}},
+		ProjectPath:      "/tmp/proj",
+		Output:           "./docs",
+		DocType:          "swagger",
+		Framework:        "gin",
+		Title:            "My API",
+		Version:          "1.2.3",
+		Servers:          []config.ServerConfig{{URL: "http://localhost:8080", Description: "dev"}},
+		Tags:             []string{"users"},
+		AuthMiddleware:   []string{"requireSession"},
+		WriteAnnotations: true,
 	}
 
 	out := captureStdout(t, func() { printShowConfig(cfg) })
@@ -86,6 +90,9 @@ func TestPrintShowConfig(t *testing.T) {
 		`version: "1.2.3"`,
 		"servers: 1",
 		`url="http://localhost:8080"`,
+		"tags: [users]",
+		"auth_middleware: [requireSession]",
+		"write_annotations: true",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("printShowConfig output missing %q; got:\n%s", want, out)
@@ -225,5 +232,59 @@ func TestListenForPreview_NoPreferredPortUsesFallback(t *testing.T) {
 	defer ln.Close()
 	if port != "8765" {
 		t.Errorf("port = %q, want 8765", port)
+	}
+}
+
+func TestIsLoopbackHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"localhost:8765":        true,
+		"127.0.0.1:8765":        true,
+		"localhost":             true,
+		"evil.example.com:8765": false,
+		"evil.example.com":      false,
+		"localhost.evil.com":    false,
+		"":                      false,
+	} {
+		if got := isLoopbackHost(host); got != want {
+			t.Errorf("isLoopbackHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
+
+func TestRunGenerate_CheckDetectsDrift(t *testing.T) {
+	dir := ginFixtureProject(t)
+	outDir := t.TempDir()
+	t.Cleanup(func() { _ = generateCmd.Flags().Set("check", "false") })
+
+	run := func(extra ...string) error {
+		args := append([]string{"generate", dir, "--no-interactive", "--type", "postman", "-o", outDir, "--quiet", "--skip-build-check"}, extra...)
+		rootCmd.SetArgs(args)
+		return rootCmd.ExecuteContext(context.Background())
+	}
+	exitCode := func(err error) int {
+		var ec *exitCodeError
+		if errors.As(err, &ec) {
+			return ec.code
+		}
+		return -1
+	}
+
+	if err := run("--check"); exitCode(err) != ExitCheckFailed {
+		t.Fatalf("--check before generating: err = %v, want exit code %d", err, ExitCheckFailed)
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "collection.json")); err == nil {
+		t.Fatal("--check wrote files; it must be read-only")
+	}
+	if err := run("--check=false"); err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if err := run("--check"); err != nil {
+		t.Fatalf("--check right after generating: %v, want up to date", err)
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "collection.json"), []byte("{}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("--check"); exitCode(err) != ExitCheckFailed {
+		t.Fatalf("--check after a manual edit: err = %v, want exit code %d", err, ExitCheckFailed)
 	}
 }

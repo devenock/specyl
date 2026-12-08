@@ -18,6 +18,8 @@ const (
 	ExitSuccess      = 0
 	ExitUsageError   = 1
 	ExitRuntimeError = 2
+	// ExitCheckFailed means --check found stale docs, or --strict found undocumented endpoints.
+	ExitCheckFailed = 3
 )
 
 type exitCodeError struct {

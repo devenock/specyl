@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/devenock/specyl/pkg/analyzer"
 	"github.com/devenock/specyl/pkg/config"
 	"github.com/devenock/specyl/pkg/generator"
+	"github.com/devenock/specyl/pkg/models"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
@@ -31,7 +34,9 @@ var generateCmd = &cobra.Command{
 	Example: `  specyl generate
   specyl generate .
   specyl generate --type swagger -o ./docs
-  specyl generate --no-interactive --type postman --title "My API"`,
+  specyl generate --no-interactive --type postman --title "My API"
+  specyl generate -y --type swagger --check     # CI: fail if committed docs are out of date
+  specyl generate -y --type swagger --strict    # CI: fail if any endpoint is only partly documented`,
 	SilenceUsage: true,
 }
 
@@ -52,6 +57,8 @@ func init() {
 	generateCmd.Flags().Bool("serve", true, "after generating (swagger only), serve docs locally and open them in your browser; pass --serve=false to skip")
 	generateCmd.Flags().Bool("write-annotations", false, "write swag-style comment blocks above handler functions (same-file handlers only)")
 	generateCmd.Flags().Bool("skip-build-check", false, "skip the 'go vet ./...' pre-flight check against the target project")
+	generateCmd.Flags().Bool("check", false, "don't write anything; exit with code 3 if the files in --output are missing or out of date")
+	generateCmd.Flags().Bool("strict", false, "exit with code 3 if any endpoint's handler or success response could not be inferred")
 	generateCmd.Flags().Bool("required-by-default", false, "mark every struct field required unless it has json:\",omitempty\" (default: only binding/validate:\"required\" tags count)")
 
 	_ = viper.BindPFlag("output", generateCmd.Flags().Lookup("output"))
@@ -71,6 +78,8 @@ func init() {
 	_ = viper.BindPFlag("write-annotations", generateCmd.Flags().Lookup("write-annotations"))
 	_ = viper.BindPFlag("skip-build-check", generateCmd.Flags().Lookup("skip-build-check"))
 	_ = viper.BindPFlag("required-by-default", generateCmd.Flags().Lookup("required-by-default"))
+	_ = viper.BindPFlag("check", generateCmd.Flags().Lookup("check"))
+	_ = viper.BindPFlag("strict", generateCmd.Flags().Lookup("strict"))
 
 	rootCmd.AddCommand(generateCmd)
 }
@@ -180,12 +189,19 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 			fmt.Printf("   Found %d endpoints\n", len(apiSpec.Endpoints))
 		}
 
-		// Generate documentation
-		fmt.Printf("📝 Generating %s documentation...\n", cfg.DocType)
+		if viper.GetBool("check") {
+			fmt.Printf("🔎 Checking %s documentation in %s...\n", cfg.DocType, cfg.Output)
+		} else {
+			fmt.Printf("📝 Generating %s documentation...\n", cfg.DocType)
+		}
 	}
 	gen, err := generator.NewGenerator(cfg.DocType, cfg)
 	if err != nil {
 		return &exitCodeError{fmt.Errorf("failed to create generator: %w", err), ExitRuntimeError}
+	}
+
+	if viper.GetBool("check") {
+		return runCheck(cfg, gen, apiSpec, apiAnalyzer, quiet)
 	}
 
 	if err := gen.Generate(apiSpec); err != nil {
@@ -195,15 +211,28 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 	if !quiet {
 		fmt.Printf("✅ Documentation generated successfully at: %s\n", cfg.Output)
 	}
+	printCoverage(os.Stderr, len(apiSpec.Endpoints), apiAnalyzer, cfg.Verbose, quiet)
+	strictErr := strictCheck(apiAnalyzer)
 
 	// --write-annotations: write swag comments above handler functions.
-	if viper.GetBool("write-annotations") || cfg.WriteAnnotations {
+	if cfg.WriteAnnotations {
 		n, err := annotations.WriteSwagAnnotations(cfg.ProjectPath, apiSpec.Endpoints, cfg.BasePath, apiSpec.TypePackageName)
 		if err != nil && !quiet {
 			fmt.Fprintf(os.Stderr, "Warning: write-annotations: %v\n", err)
 		} else if !quiet && n > 0 {
 			fmt.Printf("   Wrote swag annotations to %d handler(s).\n", n)
+			if defs := annotations.SecurityDefinitions(apiSpec.SecuritySchemes); len(defs) > 0 {
+				fmt.Println("   The @Security lines reference these schemes; declare them in your general API info")
+				fmt.Println("   (the file you pass to `swag init -g`, usually main.go) if they aren't there yet:")
+				for _, line := range defs {
+					fmt.Println("     " + line)
+				}
+			}
 		}
+	}
+
+	if strictErr != nil {
+		return strictErr
 	}
 
 	if cfg.DocType == "swagger" && !quiet {
@@ -270,6 +299,10 @@ func runServeDocs(ctx context.Context, outputDir string, quiet bool, preferredPo
 	var lastActivity atomic.Int64
 	fileServer := http.FileServer(http.Dir(absDir))
 	trackedHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackHost(r.Host) {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
 		lastActivity.Store(time.Now().UnixNano())
 		fileServer.ServeHTTP(w, r)
 	})
@@ -318,6 +351,17 @@ func runServeDocs(ctx context.Context, outputDir string, quiet bool, preferredPo
 			}
 		}
 	}
+}
+
+// isLoopbackHost reports whether a request's Host header names this machine's loopback
+// interface. Rejecting anything else blocks DNS-rebinding pages from reading the
+// served directory (which may be the project root, .env included, with -o .).
+func isLoopbackHost(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host = hostport
+	}
+	return host == "localhost" || host == "127.0.0.1"
 }
 
 // openBrowser opens url in the system default browser.
@@ -371,7 +415,70 @@ func runDryRun(cfg *config.Config, quiet bool) error {
 			fmt.Printf("    %s %s\n", ep.Method, ep.Path)
 		}
 	}
+	printCoverage(os.Stderr, len(apiSpec.Endpoints), apiAnalyzer, true, quiet)
+	return strictCheck(apiAnalyzer)
+}
+
+// runCheck renders the docs in memory and compares them with what is in the output directory.
+func runCheck(cfg *config.Config, gen generator.Generator, spec *models.APISpec, a *analyzer.Analyzer, quiet bool) error {
+	files, err := gen.Render(spec)
+	if err != nil {
+		return &exitCodeError{fmt.Errorf("failed to render documentation: %w", err), ExitRuntimeError}
+	}
+	stale, err := generator.Diff(cfg.Output, files)
+	if err != nil {
+		return &exitCodeError{err, ExitRuntimeError}
+	}
+	printCoverage(os.Stderr, len(spec.Endpoints), a, cfg.Verbose, quiet)
+	if len(stale) > 0 {
+		return &exitCodeError{
+			fmt.Errorf("documentation in %s is out of date (%s) — re-run without --check to regenerate", cfg.Output, strings.Join(stale, ", ")),
+			ExitCheckFailed,
+		}
+	}
+	if !quiet {
+		fmt.Printf("✅ Documentation in %s is up to date\n", cfg.Output)
+	}
+	return strictCheck(a)
+}
+
+// strictCheck fails under --strict when any endpoint is only partly documented.
+func strictCheck(a *analyzer.Analyzer) error {
+	if !viper.GetBool("strict") {
+		return nil
+	}
+	if n := len(a.Gaps()); n > 0 {
+		return &exitCodeError{fmt.Errorf("--strict: %d endpoint(s) are not fully documented (see the coverage report above)", n), ExitCheckFailed}
+	}
 	return nil
+}
+
+// printCoverage reports which endpoints the analyzer could not fully document, so gaps are visible
+// instead of silently shipped as placeholder responses.
+func printCoverage(w io.Writer, total int, a *analyzer.Analyzer, verbose, quiet bool) {
+	gaps := a.Gaps()
+	skipped := a.SkippedModules()
+	if quiet && !viper.GetBool("strict") {
+		return
+	}
+	if total > 0 {
+		fmt.Fprintf(w, "📋 Coverage: %d/%d endpoints fully inferred\n", total-len(gaps), total)
+	}
+	const shown = 10
+	for i, g := range gaps {
+		if i == shown && !verbose {
+			fmt.Fprintf(w, "   … and %d more (run with -v to list all)\n", len(gaps)-shown)
+			break
+		}
+		handler := ""
+		if g.Handler != "" {
+			handler = " (" + g.Handler + ")"
+		}
+		fmt.Fprintf(w, "   ⚠️  %s %s%s: %s\n", g.Method, g.Path, handler, strings.Join(g.Reasons, "; "))
+	}
+	if len(skipped) > 0 {
+		fmt.Fprintf(w, "   Skipped nested Go modules (run specyl inside them to document them): %s\n", strings.Join(skipped, ", "))
+	}
 }
 
 // printShowConfig prints the effective configuration (for --show-config).
@@ -385,6 +492,11 @@ func printShowConfig(cfg *config.Config) {
 	fmt.Printf("version: %q\n", cfg.Version)
 	fmt.Printf("description: %q\n", cfg.Description)
 	fmt.Printf("exclude: %v\n", cfg.Exclude)
+	fmt.Printf("tags: %v\n", cfg.Tags)
+	fmt.Printf("auth_middleware: %v\n", cfg.AuthMiddleware)
+	fmt.Printf("required_by_default: %v\n", cfg.RequiredByDefault)
+	fmt.Printf("write_annotations: %v\n", cfg.WriteAnnotations)
+	fmt.Printf("skip_build_check: %v\n", cfg.SkipBuildCheck)
 	fmt.Printf("verbose: %v\n", cfg.Verbose)
 	fmt.Printf("quiet: %v\n", cfg.Quiet)
 	fmt.Printf("servers: %d\n", len(cfg.Servers))
