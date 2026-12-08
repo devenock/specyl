@@ -7,28 +7,35 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/devenock/specyl/internal/projectfs"
 	"github.com/devenock/specyl/pkg/config"
 	"github.com/devenock/specyl/pkg/models"
 )
 
 // Analyzer analyzes the codebase to extract API information
 type Analyzer struct {
-	config            *config.Config
-	framework         models.FrameWorkType
-	endpoints         []models.Endpoint
-	models            map[string]models.Schema
-	typeRegistry      map[string]models.Schema
-	typePackageName   map[string]string
-	stringConsts      map[string]string
-	curGroupPrefix    map[string]string
-	curAuthGroups     map[string]bool
-	curFilePath       string
-	consumedCalls     map[*ast.CallExpr]bool
+	config    *config.Config
+	framework models.FrameWorkType
+	proj      *project
+	endpoints []models.Endpoint
+	gaps      []endpointGap
+
+	models          map[string]models.Schema // components emitted in the spec
+	typeRegistry    map[string]models.Schema // every struct component built so far
+	compNames       map[*typeInfo]string
+	building        map[*typeInfo]bool
+	typePackageName map[string]string
+
 	parseDiagnostics  []ParseDiagnostic
+	skippedModules    []string
 	authMatches       []string
+	securitySchemes   map[string]models.SecurityScheme
 	bindHintMatches   []string
 	detectedPort      string
 	resolvedLocalPort string
@@ -36,7 +43,32 @@ type Analyzer struct {
 	root *os.Root
 }
 
-func (a *Analyzer) walkProjectDir(fn func(fullPath string, d fs.DirEntry) error) error {
+// endpointGap records what could not be inferred for an endpoint.
+type endpointGap struct {
+	Method  string
+	Path    string
+	Handler string
+	Reasons []string
+}
+
+// Gap is a documented endpoint whose docs are known to be incomplete.
+type Gap struct {
+	Method  string
+	Path    string
+	Handler string
+	Reasons []string
+}
+
+// Gaps returns the endpoints whose handler or success response could not be inferred.
+func (a *Analyzer) Gaps() []Gap {
+	out := make([]Gap, 0, len(a.gaps))
+	for _, g := range a.gaps {
+		out = append(out, Gap(g))
+	}
+	return out
+}
+
+func (a *Analyzer) walkProjectDir(fn func(fullPath, rel string, d fs.DirEntry) error) error {
 	return fs.WalkDir(a.root.FS(), ".", func(relPath string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -44,15 +76,35 @@ func (a *Analyzer) walkProjectDir(fn func(fullPath string, d fs.DirEntry) error)
 		if d.Type()&fs.ModeSymlink != 0 {
 			return nil
 		}
-		return fn(filepath.Join(a.config.ProjectPath, relPath), d)
+		return fn(filepath.Join(a.config.ProjectPath, relPath), relPath, d)
 	})
 }
 
-func (a *Analyzer) rootReadFile(fullPath string) ([]byte, error) {
-	rel, err := filepath.Rel(a.config.ProjectPath, fullPath)
-	if err != nil {
-		return nil, err
-	}
+// walkGoFiles calls fn for every non-test .go file in the project, skipping excluded
+// directories and nested Go modules (a directory with its own go.mod is a separate project).
+func (a *Analyzer) walkGoFiles(fn func(fullPath, rel string) error) error {
+	return a.walkProjectDir(func(fullPath, rel string, d fs.DirEntry) error {
+		if d.IsDir() {
+			if rel == "." {
+				return nil
+			}
+			if a.config.ShouldExclude(filepath.Base(fullPath)) {
+				return filepath.SkipDir
+			}
+			if info, err := a.root.Lstat(filepath.Join(rel, "go.mod")); err == nil && info.Mode().IsRegular() {
+				a.skippedModules = append(a.skippedModules, filepath.ToSlash(rel))
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(fullPath) != ".go" || strings.HasSuffix(fullPath, "_test.go") {
+			return nil
+		}
+		return fn(fullPath, rel)
+	})
+}
+
+func (a *Analyzer) rootReadFile(rel string) ([]byte, error) {
 	info, err := a.root.Lstat(rel)
 	if err != nil {
 		return nil, err
@@ -63,42 +115,8 @@ func (a *Analyzer) rootReadFile(fullPath string) ([]byte, error) {
 	return a.root.ReadFile(rel)
 }
 
-func (a *Analyzer) rootParseFile(fset *token.FileSet, fullPath string, mode parser.Mode) (*ast.File, error) {
-	data, err := a.rootReadFile(fullPath)
-	if err != nil {
-		return nil, err
-	}
-	return parser.ParseFile(fset, fullPath, data, mode)
-}
-
-func readProjectFile(projectPath, name string) ([]byte, error) {
-	root, err := os.OpenRoot(projectPath)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	info, err := root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, os.ErrNotExist
-	}
-	return root.ReadFile(name)
-}
-
 func (a *Analyzer) BindHintMatches() []string {
 	return a.bindHintMatches
-}
-
-// recordBindHintMatch appends text to bindHintMatches, deduplicated.
-func (a *Analyzer) recordBindHintMatch(text string) {
-	for _, seen := range a.bindHintMatches {
-		if seen == text {
-			return
-		}
-	}
-	a.bindHintMatches = append(a.bindHintMatches, text)
 }
 
 func (a *Analyzer) AuthMiddlewareMatches() []string {
@@ -114,13 +132,9 @@ func (a *Analyzer) Diagnostics() []ParseDiagnostic {
 	return a.parseDiagnostics
 }
 
-func (a *Analyzer) recordParseFailure(filePath string, err error) {
-	for _, d := range a.parseDiagnostics {
-		if d.File == filePath {
-			return
-		}
-	}
-	a.parseDiagnostics = append(a.parseDiagnostics, ParseDiagnostic{File: filePath, Err: err})
+// SkippedModules lists nested Go modules (directories with their own go.mod) that were not scanned.
+func (a *Analyzer) SkippedModules() []string {
+	return a.skippedModules
 }
 
 // NewAnalyzer creates a new Analyzer
@@ -128,9 +142,9 @@ func NewAnalyzer(cfg *config.Config) *Analyzer {
 	return &Analyzer{
 		config:       cfg,
 		framework:    models.FrameWorkUnknown,
-		endpoints:    []models.Endpoint{},
 		models:       make(map[string]models.Schema),
 		typeRegistry: make(map[string]models.Schema),
+		building:     make(map[*typeInfo]bool),
 	}
 }
 
@@ -154,102 +168,53 @@ func (a *Analyzer) Analyze() (*models.APISpec, error) {
 	a.root = root
 	defer a.root.Close()
 
-	// Detect framework if not specified
+	if err := a.loadProject(); err != nil {
+		return nil, err
+	}
+
 	if a.config.Framework == "" {
-		if err := a.detectFramework(); err != nil {
-			return nil, err
-		}
+		a.detectFramework()
 	} else {
 		a.framework = models.FrameWorkType(a.config.Framework)
 	}
-
 	if a.config.Verbose {
 		fmt.Printf("   Detected framework: %s\n", a.framework)
 	}
 
-	// Pass 1: collect type definitions from all .go files for request/response schema resolution
-	err = a.walkProjectDir(func(path string, d fs.DirEntry) error {
-		if d.IsDir() {
-			for _, exclude := range a.config.Exclude {
-				if filepath.Base(path) == exclude {
-					return filepath.SkipDir
-				}
-			}
-			return nil
-		}
-		if filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		return a.collectTypesInFile(path)
-	})
-	if err != nil {
-		return nil, err
+	a.assignComponentNames()
+	for _, f := range a.proj.files {
+		ast.Inspect(f.ast, func(n ast.Node) bool {
+			a.detectListenPort(f, n)
+			return true
+		})
 	}
 
-	a.resolveEmbeddedFields()
-
-	// Pass 2: extract routes and resolve handler request/response from type registry
-	err = a.walkProjectDir(func(path string, d fs.DirEntry) error {
-		if d.IsDir() {
-			for _, exclude := range a.config.Exclude {
-				if filepath.Base(path) == exclude {
-					return filepath.SkipDir
-				}
-			}
-			return nil
+	routes := a.discoverRoutes()
+	seen := make(map[string]bool)
+	for _, rt := range routes {
+		key := rt.method + " " + rt.path
+		if seen[key] {
+			continue
 		}
-		if filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
-			return nil
-		}
-		return a.parseFile(path)
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	// Ensure every endpoint has a tag from path (for Swagger grouping by module)
-	for i := range a.endpoints {
-		if len(a.endpoints[i].Tags) == 0 {
-			if t := tagFromPath(a.endpoints[i].Path); t != "" {
-				a.endpoints[i].Tags = []string{t}
-			}
-		}
-		// Description fallback: humanize summary when it looks like a handler name (CamelCase) and description is empty
-		if a.endpoints[i].Description == "" && a.endpoints[i].Summary != "" {
-			if looksLikeHandlerName(a.endpoints[i].Summary) {
-				a.endpoints[i].Description = humanizeHandlerName(a.endpoints[i].Summary)
-				a.endpoints[i].Summary = humanizeHandlerName(a.endpoints[i].Summary)
-			}
-		}
-	}
-
-	a.resolveHandlerSourceFiles()
-
-	a.resolveRemainingRequestBodies()
-
-	// Same fallback pass for responses (review §3).
-	a.resolveRemainingResponses()
-
-	for i := range a.endpoints {
-		if len(a.endpoints[i].Responses) == 0 {
-			a.endpoints[i].Responses[200] = models.Response{
+		seen[key] = true
+		ep, gap := a.buildEndpoint(rt)
+		if len(ep.Responses) == 0 {
+			ep.Responses[200] = models.Response{
 				Description: "Response shape could not be inferred",
-				Content: map[string]models.Content{
-					"application/json": {Schema: models.Schema{Type: "object"}},
-				},
+				Content:     map[string]models.Content{"application/json": {Schema: models.Schema{}}},
 			}
+		}
+		a.endpoints = append(a.endpoints, ep)
+		if len(gap.Reasons) > 0 {
+			a.gaps = append(a.gaps, gap)
 		}
 	}
 
-	// Deduplicate by (method, path), keeping first occurrence
-	a.endpoints = a.deduplicateEndpoints(a.endpoints)
-
-	// Filter by --tags, if set. Must run after tags are fully assigned above.
 	a.endpoints = a.filterEndpointsByTags(a.endpoints)
-
+	a.gaps = a.filterGaps(a.endpoints)
+	assignOperationIDs(a.endpoints)
 	a.addModelsReferencedByEndpoints()
 
-	// Create API spec
 	spec := &models.APISpec{
 		Title:           a.config.Title,
 		Version:         a.config.Version,
@@ -257,19 +222,15 @@ func (a *Analyzer) Analyze() (*models.APISpec, error) {
 		BasePath:        a.config.BasePath,
 		Endpoints:       a.endpoints,
 		Models:          a.models,
+		SecuritySchemes: a.usedSecuritySchemes(a.endpoints),
 		TypePackageName: a.typePackageName,
 	}
 
-	// Add servers if configured
 	if len(a.config.Servers) > 0 {
 		for _, srv := range a.config.Servers {
-			spec.Servers = append(spec.Servers, models.Server{
-				URL:         srv.URL,
-				Description: srv.Description,
-			})
+			spec.Servers = append(spec.Servers, models.Server{URL: srv.URL, Description: srv.Description})
 		}
 	} else {
-
 		url := detectServerURL(a.config.ProjectPath)
 		if a.detectedPort != "" {
 			url = "http://localhost:" + a.detectedPort
@@ -277,37 +238,127 @@ func (a *Analyzer) Analyze() (*models.APISpec, error) {
 		if idx := strings.LastIndex(url, ":"); idx >= 0 {
 			a.resolvedLocalPort = url[idx+1:]
 		}
-		spec.Servers = []models.Server{
-			{
-				URL:         url,
-				Description: "Development server",
-			},
-		}
+		spec.Servers = []models.Server{{URL: url, Description: "Development server"}}
 	}
 
-	if len(a.parseDiagnostics) > 0 && !a.config.Quiet {
-		fmt.Fprintf(os.Stderr, "⚠️  %d file(s) could not be parsed (use -v for detail)\n", len(a.parseDiagnostics))
+	if !a.config.Quiet {
+		if len(a.parseDiagnostics) > 0 {
+			fmt.Fprintf(os.Stderr, "⚠️  %d file(s) could not be parsed (use -v for detail)\n", len(a.parseDiagnostics))
+			if a.config.Verbose {
+				for _, d := range a.parseDiagnostics {
+					fmt.Fprintf(os.Stderr, "   %s: %v\n", d.File, d.Err)
+				}
+			}
+		}
 		if a.config.Verbose {
-			for _, d := range a.parseDiagnostics {
-				fmt.Fprintf(os.Stderr, "   %s: %v\n", d.File, d.Err)
+			if len(a.skippedModules) > 0 {
+				fmt.Fprintf(os.Stderr, "   Skipped nested Go modules (scan them separately): %s\n", strings.Join(a.skippedModules, ", "))
+			}
+			if len(a.authMatches) > 0 {
+				fmt.Fprintf(os.Stderr, "   Matched as auth middleware: %s\n", strings.Join(a.authMatches, ", "))
+			}
+			if len(a.bindHintMatches) > 0 {
+				fmt.Fprintf(os.Stderr, "   Matched as request-body binding by name hint: %s\n", strings.Join(a.bindHintMatches, ", "))
 			}
 		}
 	}
-
-	if a.config.Verbose && !a.config.Quiet {
-		if len(a.authMatches) > 0 {
-			fmt.Fprintf(os.Stderr, "   Matched as auth middleware: %s\n", strings.Join(a.authMatches, ", "))
-		}
-		if len(a.bindHintMatches) > 0 {
-			fmt.Fprintf(os.Stderr, "   Matched as request-body binding by name hint: %s\n", strings.Join(a.bindHintMatches, ", "))
-		}
-	}
-
 	return spec, nil
 }
 
+// loadProject parses every Go file once and indexes it.
+func (a *Analyzer) loadProject() error {
+	module := ""
+	if data, err := projectfs.ReadFile(a.config.ProjectPath, "go.mod"); err == nil {
+		module = modulePath(data)
+	}
+	a.proj = newProject(module)
+	fset := token.NewFileSet()
+	err := a.walkGoFiles(func(fullPath, rel string) error {
+		data, err := a.rootReadFile(rel)
+		if err != nil {
+			return nil
+		}
+		node, err := parser.ParseFile(fset, fullPath, data, parser.ParseComments)
+		if err != nil {
+			a.parseDiagnostics = append(a.parseDiagnostics, ParseDiagnostic{File: fullPath, Err: err})
+			return nil
+		}
+		a.proj.addFile(&goFile{path: fullPath, dir: path.Dir(filepath.ToSlash(rel)), ast: node})
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	a.proj.finishImports()
+	return nil
+}
+
+func modulePath(gomod []byte) string {
+	for _, line := range strings.Split(string(gomod), "\n") {
+		line = strings.TrimSpace(line)
+		if rest, ok := strings.CutPrefix(line, "module"); ok && (rest == "" || rest[0] == ' ' || rest[0] == '\t') {
+			return strings.Trim(strings.TrimSpace(rest), `"`)
+		}
+	}
+	return ""
+}
+
+// filterGaps keeps the gaps of endpoints that survived tag filtering.
+func (a *Analyzer) filterGaps(endpoints []models.Endpoint) []endpointGap {
+	kept := make(map[string]bool, len(endpoints))
+	for _, ep := range endpoints {
+		kept[ep.Method+" "+ep.Path] = true
+	}
+	var out []endpointGap
+	for _, g := range a.gaps {
+		if kept[g.Method+" "+g.Path] {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+func (a *Analyzer) filterEndpointsByTags(endpoints []models.Endpoint) []models.Endpoint {
+	if len(a.config.Tags) == 0 {
+		return endpoints
+	}
+	var include, exclude []string
+	for _, f := range a.config.Tags {
+		f = strings.TrimSpace(f)
+		if f == "" {
+			continue
+		}
+		if strings.HasPrefix(f, "!") {
+			exclude = append(exclude, strings.TrimPrefix(f, "!"))
+		} else {
+			include = append(include, f)
+		}
+	}
+	hasAny := func(epTags, filterTags []string) bool {
+		for _, want := range filterTags {
+			for _, epTag := range epTags {
+				if epTag == want {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	var out []models.Endpoint
+	for _, ep := range endpoints {
+		if hasAny(ep.Tags, exclude) {
+			continue
+		}
+		if len(include) > 0 && !hasAny(ep.Tags, include) {
+			continue
+		}
+		out = append(out, ep)
+	}
+	return out
+}
+
 func detectServerURL(projectPath string) string {
-	data, err := readProjectFile(projectPath, ".env")
+	data, err := projectfs.ReadFile(projectPath, ".env")
 	if err != nil {
 		return "http://localhost:8080"
 	}
@@ -319,7 +370,7 @@ func detectServerURL(projectPath string) string {
 		for _, key := range []string{"PORT=", "APP_PORT=", "SERVER_PORT=", "HTTP_PORT="} {
 			if strings.HasPrefix(line, key) {
 				port := strings.Trim(strings.TrimPrefix(line, key), `"' `)
-				if port != "" {
+				if isNumericPort(port) {
 					return "http://localhost:" + port
 				}
 			}
@@ -328,7 +379,7 @@ func detectServerURL(projectPath string) string {
 	return "http://localhost:8080"
 }
 
-func (a *Analyzer) detectListenPort(n ast.Node) {
+func (a *Analyzer) detectListenPort(f *goFile, n ast.Node) {
 	if a.detectedPort != "" {
 		return
 	}
@@ -345,7 +396,6 @@ func (a *Analyzer) detectListenPort(n ast.Node) {
 	case "Run", "Listen", "Start":
 		addrArg = call.Args[0]
 	case "ListenAndServe":
-
 		if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "http" {
 			addrArg = call.Args[0]
 		}
@@ -353,7 +403,7 @@ func (a *Analyzer) detectListenPort(n ast.Node) {
 	if addrArg == nil {
 		return
 	}
-	addr, ok := a.literalStringArg(addrArg)
+	addr, ok := a.proj.stringValue(f, addrArg, 0)
 	if !ok {
 		return
 	}
@@ -367,16 +417,16 @@ func portFromAddr(addr string) string {
 	if idx == -1 {
 		return ""
 	}
-	port := addr[idx+1:]
-	if port == "" {
-		return ""
+	if port := addr[idx+1:]; isNumericPort(port) {
+		return port
 	}
-	for _, r := range port {
-		if r < '0' || r > '9' {
-			return ""
-		}
-	}
-	return port
+	return ""
+}
+
+// isNumericPort reports whether s is a decimal TCP port in 1-65535.
+func isNumericPort(s string) bool {
+	n, err := strconv.Atoi(s)
+	return err == nil && n >= 1 && n <= 65535 && strconv.Itoa(n) == s
 }
 
 var frameworkMarkers = []struct {
@@ -391,7 +441,7 @@ var frameworkMarkers = []struct {
 }
 
 func DetectFrameworks(projectPath string) []string {
-	content, err := readProjectFile(projectPath, "go.mod")
+	content, err := projectfs.ReadFile(projectPath, "go.mod")
 	if err != nil {
 		return nil
 	}
@@ -418,76 +468,60 @@ func DetectFramework(projectPath string) string {
 	return ""
 }
 
-// detectFramework attempts to detect the framework being used
-func (a *Analyzer) detectFramework() error {
-	frameworks := DetectFrameworks(a.config.ProjectPath)
-	if len(frameworks) > 1 && !a.config.Quiet {
-		fmt.Fprintf(os.Stderr,
-			"⚠️  Multiple frameworks detected in go.mod (%s) — pass --framework to disambiguate. Falling back to generic route detection.\n",
-			strings.Join(frameworks, ", "))
-	}
-	if len(frameworks) != 1 {
-		a.framework = models.FrameWorkUnknown
-		return nil
-	}
-	a.framework = models.FrameWorkType(frameworks[0])
-	return nil
-}
-
-// parseFile parses a Go file and extracts route information
-func (a *Analyzer) parseFile(filePath string) error {
-	fset := token.NewFileSet()
-	node, err := a.rootParseFile(fset, filePath, parser.ParseComments)
-	if err != nil {
-		a.recordParseFailure(filePath, err)
-		return nil // Skip files that can't be parsed
-	}
-
-	ast.Inspect(node, func(n ast.Node) bool {
-		a.detectListenPort(n)
-		return true
-	})
-
-	a.curFilePath = filePath
-
-	a.curGroupPrefix = nil
-	a.curAuthGroups = nil
-	a.consumedCalls = nil
-	switch a.framework {
-	case models.FrameWorkGin, models.FrameWorkEcho, models.FrameWorkFiber:
-		a.curGroupPrefix = a.buildGinGroupPrefixes(node)
-		a.curAuthGroups = a.buildGinAuthGroups(node)
-	case models.FrameWorkGorilla:
-		a.curGroupPrefix = a.buildGorillaSubrouterPrefixes(node)
-		a.curAuthGroups = a.buildGinAuthGroups(node) // .Use(...) detection is framework-agnostic
-		a.consumedCalls = make(map[*ast.CallExpr]bool)
-	case models.FrameWorkChi:
-
-		for _, decl := range node.Decls {
-			if fd, ok := decl.(*ast.FuncDecl); ok && fd.Body != nil {
-				a.walkChiStmts(fd.Body.List, node, "", false)
+// importedFrameworks lists the frameworks the project's source files actually import.
+func (a *Analyzer) importedFrameworks() []string {
+	found := make(map[string]bool)
+	for _, f := range a.proj.files {
+		for _, imp := range f.ast.Imports {
+			ipath := strings.Trim(imp.Path.Value, `"`)
+			for _, fm := range frameworkMarkers {
+				if ipath == fm.marker || strings.HasPrefix(ipath, fm.marker+"/") {
+					found[fm.framework] = true
+				}
 			}
 		}
-		return nil
 	}
+	var out []string
+	for fw := range found {
+		out = append(out, fw)
+	}
+	sort.Strings(out)
+	return out
+}
 
-	// Visit all nodes in the AST
-	ast.Inspect(node, func(n ast.Node) bool {
-		switch a.framework {
-		case models.FrameWorkGin:
-			a.parseGinRoutes(n, node)
-		case models.FrameWorkEcho:
-			a.parseEchoRoutes(n, node)
-		case models.FrameWorkFiber:
-			a.parseFiberRoutes(n, node)
-		case models.FrameWorkGorilla:
-			a.parseGorillaMethods(n, node)
-			a.parseGorillaRoutes(n, node)
-		default:
-			a.parseGenericRoutes(n, node)
+// detectFramework picks the framework from go.mod, falling back to (or disambiguating with)
+// what the source actually imports - e.g. a project without go.mod, or one whose go.mod lists
+// a second framework only some tooling uses.
+func (a *Analyzer) detectFramework() {
+	declared := DetectFrameworks(a.config.ProjectPath)
+	if len(declared) == 1 {
+		a.framework = models.FrameWorkType(declared[0])
+		return
+	}
+	imported := a.importedFrameworks()
+	candidates := imported
+	if len(declared) > 1 {
+		candidates = nil
+		for _, d := range declared {
+			for _, i := range imported {
+				if d == i {
+					candidates = append(candidates, d)
+				}
+			}
 		}
-		return true
-	})
-
-	return nil
+	}
+	if len(candidates) == 1 {
+		a.framework = models.FrameWorkType(candidates[0])
+		return
+	}
+	if (len(declared) > 1 || len(candidates) > 1) && !a.config.Quiet {
+		list := declared
+		if len(list) <= 1 {
+			list = candidates
+		}
+		fmt.Fprintf(os.Stderr,
+			"⚠️  Multiple frameworks detected (%s) — pass --framework to disambiguate. Falling back to generic route detection.\n",
+			strings.Join(list, ", "))
+	}
+	a.framework = models.FrameWorkUnknown
 }

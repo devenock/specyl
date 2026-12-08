@@ -10,6 +10,9 @@ type APISpec struct {
 	Endpoints   []Endpoint        `json:"endpoints" yaml:"endpoints"`
 	Models      map[string]Schema `json:"models" yaml:"models"`
 
+	// SecuritySchemes are the auth schemes endpoints reference by name in Endpoint.Security.
+	SecuritySchemes map[string]SecurityScheme `json:"securitySchemes,omitempty" yaml:"securitySchemes,omitempty"`
+
 	TypePackageName map[string]string `json:"-" yaml:"-"`
 }
 
@@ -23,6 +26,7 @@ type Server struct {
 type Endpoint struct {
 	Path        string                `json:"path" yaml:"path"`
 	Method      string                `json:"method" yaml:"method"`
+	OperationID string                `json:"operationId,omitempty" yaml:"operationId,omitempty"`
 	Summary     string                `json:"summary" yaml:"summary"`
 	Description string                `json:"description" yaml:"description"`
 	Tags        []string              `json:"tags" yaml:"tags"`
@@ -35,8 +39,7 @@ type Endpoint struct {
 	HandlerName    string `json:"-" yaml:"-"`
 	HandlerPackage string `json:"-" yaml:"-"`
 
-	RequestTypeName  string `json:"-" yaml:"-"`
-	ResponseTypeName string `json:"-" yaml:"-"`
+	RequestTypeName string `json:"-" yaml:"-"`
 }
 
 // parameter represent an API parameter
@@ -88,8 +91,29 @@ type Schema struct {
 	AdditionalProperties interface{}       `json:"additionalProperties,omitempty" yaml:"additionalProperties,omitempty"`
 	Nullable             bool              `json:"nullable,omitempty" yaml:"nullable,omitempty"`
 	Ref                  string            `json:"$ref,omitempty" yaml:"$ref,omitempty"`
+	Default              interface{}       `json:"default,omitempty" yaml:"default,omitempty"`
+	Minimum              *float64          `json:"minimum,omitempty" yaml:"minimum,omitempty"`
+	Maximum              *float64          `json:"maximum,omitempty" yaml:"maximum,omitempty"`
+	ExclusiveMinimum     bool              `json:"exclusiveMinimum,omitempty" yaml:"exclusiveMinimum,omitempty"`
+	ExclusiveMaximum     bool              `json:"exclusiveMaximum,omitempty" yaml:"exclusiveMaximum,omitempty"`
+	MinLength            *int              `json:"minLength,omitempty" yaml:"minLength,omitempty"`
+	MaxLength            *int              `json:"maxLength,omitempty" yaml:"maxLength,omitempty"`
+	MinItems             *int              `json:"minItems,omitempty" yaml:"minItems,omitempty"`
+	MaxItems             *int              `json:"maxItems,omitempty" yaml:"maxItems,omitempty"`
+}
 
-	Embeds []string `json:"-" yaml:"-"`
+// SecurityScheme describes how a protected endpoint authenticates (OpenAPI 3.0 securityScheme).
+type SecurityScheme struct {
+	Type         string `json:"type" yaml:"type"`                                     // "http" or "apiKey"
+	Scheme       string `json:"scheme,omitempty" yaml:"scheme,omitempty"`             // http: "bearer" or "basic"
+	BearerFormat string `json:"bearerFormat,omitempty" yaml:"bearerFormat,omitempty"` // http bearer: e.g. "JWT"
+	In           string `json:"in,omitempty" yaml:"in,omitempty"`                     // apiKey: "header", "query" or "cookie"
+	Name         string `json:"name,omitempty" yaml:"name,omitempty"`                 // apiKey: header/query/cookie name
+	Description  string `json:"description,omitempty" yaml:"description,omitempty"`
+
+	// ValuePrefix is a non-standard Authorization scheme the value must start with ("Token" in
+	// "Authorization: Token <jwt>"); such schemes are documented as an apiKey on Authorization.
+	ValuePrefix string `json:"-" yaml:"-"`
 }
 
 // FrameWorkType represents supported frameworks

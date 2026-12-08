@@ -1,7 +1,6 @@
 package analyzer
 
 import (
-	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -24,7 +23,7 @@ func TestRootReadFile_ReadsRegularFileWithinProject(t *testing.T) {
 	dir := writeProject(t, map[string]string{"main.go": "package main\n"})
 	a := newRootedAnalyzer(t, dir)
 
-	data, err := a.rootReadFile(filepath.Join(dir, "main.go"))
+	data, err := a.rootReadFile("main.go")
 	if err != nil {
 		t.Fatalf("rootReadFile: %v", err)
 	}
@@ -47,7 +46,7 @@ func TestRootReadFile_RefusesSymlinkEscapingProject(t *testing.T) {
 	}
 
 	a := newRootedAnalyzer(t, dir)
-	data, err := a.rootReadFile(link)
+	data, err := a.rootReadFile(filepath.Base(link))
 	if err == nil {
 		t.Fatalf("expected rootReadFile to refuse a symlink escaping the project, got data: %q", data)
 	}
@@ -64,12 +63,12 @@ func TestRootReadFile_RefusesSymlinkWithinProject(t *testing.T) {
 	}
 
 	a := newRootedAnalyzer(t, dir)
-	if _, err := a.rootReadFile(link); err == nil {
+	if _, err := a.rootReadFile(filepath.Base(link)); err == nil {
 		t.Fatal("expected rootReadFile to refuse an in-project symlink too, got nil error")
 	}
 }
 
-func TestRootParseFile_RefusesSymlinkEscapingProject(t *testing.T) {
+func TestRootReadFile_RefusesSymlinkEscapingProject_Parse(t *testing.T) {
 	outsideDir := t.TempDir()
 	secret := filepath.Join(outsideDir, "secret.go")
 	if err := os.WriteFile(secret, []byte("package secret\n"), 0o644); err != nil {
@@ -83,8 +82,8 @@ func TestRootParseFile_RefusesSymlinkEscapingProject(t *testing.T) {
 	}
 
 	a := newRootedAnalyzer(t, dir)
-	if node, err := a.rootParseFile(token.NewFileSet(), link, 0); err == nil {
-		t.Fatalf("expected rootParseFile to refuse a symlink escaping the project, got node: %+v", node)
+	if data, err := a.rootReadFile(filepath.Base(link)); err == nil {
+		t.Fatalf("expected rootReadFile to refuse a symlink escaping the project, got %q", data)
 	}
 }
 
@@ -101,7 +100,7 @@ func TestWalkProjectDir_SkipsSymlinkedDirEntirely(t *testing.T) {
 
 	a := newRootedAnalyzer(t, dir)
 	var visited []string
-	err := a.walkProjectDir(func(path string, d fs.DirEntry) error {
+	err := a.walkProjectDir(func(path, _ string, d fs.DirEntry) error {
 		visited = append(visited, filepath.Base(path))
 		return nil
 	})
