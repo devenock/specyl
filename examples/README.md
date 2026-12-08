@@ -1,136 +1,69 @@
-# Example APIs
+# Examples
 
-Three complete REST APIs for testing and demonstrating `specyl` across different Go router libraries.
+There is one small API for each supported router. Each is a separate Go module that you can run. They are also Specyl's regression suite: `go test ./pkg/generator -run Golden` generates docs for all five and compares them with `pkg/generator/testdata/golden/`.
 
-| Example | Framework | Module |
-|---------|-----------|--------|
-| [`ecommerce-gin/`](ecommerce-gin/) | Gin | Users, Products, Analytics |
-| [`blog-chi/`](blog-chi/) | Chi | Authors, Posts, Analytics |
-| [`crm-gorilla/`](crm-gorilla/) | Gorilla Mux | Users, Contacts, Deals, Analytics |
+| Example | Router | Endpoints | Port |
+|---|---|---|---|
+| [`ecommerce-gin`](ecommerce-gin/) | Gin | 26 | 8080 |
+| [`blog-chi`](blog-chi/) | Chi | 28 | 8081 |
+| [`crm-gorilla`](crm-gorilla/) | Gorilla Mux | 25 | 8082 |
+| [`bookstore-echo`](bookstore-echo/) | Echo | 8 | 8083 |
+| [`inventory-fiber`](inventory-fiber/) | Fiber | 8 | 8084 |
 
----
+## Generate docs for one
 
-## Quick start
-
-From the **repo root**, run the generator against any example:
-
-```bash
-# Swagger UI
-go run . generate examples/ecommerce-gin --no-interactive --type swagger -o /tmp/ecommerce-docs
-
-# Postman collection
-go run . generate examples/blog-chi --no-interactive --type postman -o /tmp/blog-pm
-```
-
-Or use the interactive wizard (omit `--no-interactive`):
+From the repository root:
 
 ```bash
-go run . generate examples/ecommerce-gin
+go run . generate examples/bookstore-echo -y --type swagger -o /tmp/bookstore-docs
+go run . generate examples/blog-chi -y --type postman -o /tmp/blog-postman
 ```
 
----
-
-## Running the APIs locally
-
-Each example is a self-contained Go module. Install dependencies and start the server:
+To run the API itself:
 
 ```bash
-cd examples/ecommerce-gin
-go mod tidy
-go run .           # starts on :8080
-
-cd examples/blog-chi
-go mod tidy
-go run .           # starts on :8081
-
-cd examples/crm-gorilla
-go mod tidy
-go run .           # starts on :8082
+cd examples/bookstore-echo
+go run .
 ```
 
----
+## What each one covers
 
-## Incremental documentation workflow
+### ecommerce-gin
 
-Developers rarely implement all modules at once. `specyl` reads whatever routes exist in your code — no config changes required.
+- Nested `r.Group` calls, with `JWTAuth()` and `AdminOnly()` stacked on different groups
+- A public product catalogue next to admin-only writes
+- `ShouldBindJSON` request bodies, plus pagination, filter and sort query parameters
+- `:id` path parameters, written as `{id}` in the spec
 
-**Pattern:** register one module, generate, ship docs, repeat.
+### blog-chi
 
-### Example: adding modules one at a time to the Gin e-commerce API
+- `r.Route` nested inside `r.Route`
+- Slug paths: `/posts/{slug}` and `/posts/{slug}/comments`
+- An authenticated `r.Group` inside a public route block
 
-**Step 1 — Auth and users only**
+### crm-gorilla
 
-```go
-// main.go
-v1 := r.Group("/api/v1")
+- Two levels of `PathPrefix().Subrouter()`
+- `Methods(http.MethodPost)` constants rather than string literals
+- Middleware attached with `Use` on a single subrouter
+- `PATCH` on a sub-resource (`/deals/{id}/stage`)
+- Regex path parameters (`{id:[0-9]+}`), with the pattern removed in the spec
 
-auth := v1.Group("/auth")
-auth.POST("/register", handlers.Register)
-auth.POST("/login", handlers.Login)
+### bookstore-echo
 
-users := v1.Group("/users", JWTAuth(), AdminOnly())
-users.GET("", handlers.ListUsers)
-users.GET("/:id", handlers.GetUser)
-```
+- Routes registered in another package: `main` passes an `*echo.Group` to `handler.Register`
+- Middleware on a single route: `books.POST("", h.CreateBook, jwt)`
+- A `req.bind(c, &dto)` helper that binds a DTO different from the stored model
+- `newBookResponse(&b)` documented as `bookResponse`, not `Book`
+- A `Genre` enum from typed constants, and `validate:"required,max=200"` turned into `required` plus `maxLength`
+- A cover upload with `c.FormFile`, documented as `multipart/form-data`
+- `Location` and `X-Total-Count` response headers
 
-```bash
-go run . generate . --no-interactive --type swagger -o ./docs
-# → 5 endpoints documented
-```
+### inventory-fiber
 
-**Step 2 — Add the products module**
-
-```go
-// main.go (append below the existing groups)
-products := v1.Group("/products")
-products.GET("", handlers.ListProducts)
-products.GET("/:id", handlers.GetProduct)
-products.POST("", handlers.CreateProduct)
-```
-
-```bash
-go run . generate . --no-interactive --type swagger -o ./docs
-# → 8 endpoints documented — users + products
-```
-
-**Step 3 — Add analytics**
-
-```go
-analytics := v1.Group("/analytics", JWTAuth(), AdminOnly())
-analytics.GET("/sales", handlers.GetSalesReport)
-analytics.GET("/revenue", handlers.GetRevenueReport)
-```
-
-```bash
-go run . generate . --no-interactive --type swagger -o ./docs
-# → 10 endpoints documented — all three modules
-```
-
-Each `generate` run overwrites the previous output and reflects the current state of your code exactly. No configuration file to maintain.
-
----
-
-## What each example demonstrates
-
-### `ecommerce-gin` — Gin (26 endpoints)
-
-- **Group-based routing** with `r.Group("/api/v1")`
-- **Middleware stacking** — `JWTAuth()` and `AdminOnly()` on separate groups
-- **Mixed visibility** — public product listing + admin-only mutations
-- **Request body binding** — `c.ShouldBindJSON(&req)` mapped to OpenAPI requestBody
-- **Query parameters** — pagination, filtering, sorting extracted automatically
-- **Path params** — `:id` normalized to `{id}` in the generated spec
-
-### `blog-chi` — Chi (28 endpoints)
-
-- **Nested route groups** — `r.Route("/posts", ...)` inside `r.Route("/api/v1", ...)`
-- **Slug-based paths** — `/posts/{slug}` alongside `/posts/{slug}/comments`
-- **Auth inheritance** — `r.Group("/", JWTAuth())` inside a public parent route block
-- **`{param:regex}` normalization** — patterns stripped from path in the spec
-
-### `crm-gorilla` — Gorilla Mux (25 endpoints)
-
-- **Subrouter chaining** — two-level `PathPrefix().Subrouter()` for clean separation
-- **`http.Method*` constants** — `Methods(http.MethodPost)` instead of string literals
-- **Per-subrouter middleware** — `contacts.Use(JWTMiddleware)` scoped to one group
-- **PATCH method** — `UpdateDealStage` on `/{id}/stage`
+- Route setup in its own package: `routes.PublicRoutes(app)` and `routes.PrivateRoutes(app)`
+- Inline middleware: `route.Post("/items", middleware.JWTProtected(), ...)`
+- `fiber.Map` responses typed from their values, so `"item": item` becomes `$ref: Item`
+- `c.Status(...).JSON`, `c.SendStatus(204)` and `fiber.NewError(404, ...)`
+- `ParamsInt` and `QueryInt`, documented as `integer` parameters
+- A CSV export behind an `X-API-Key` middleware, documented as `text/csv` with its own API-key scheme

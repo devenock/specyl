@@ -2,26 +2,32 @@
 
 ## Supported versions
 
-`specyl` does not yet have tagged releases with a formal support window. Security fixes are made against the `main` branch; please run the latest version from `main` or `go install github.com/devenock/specyl@latest`.
+Fixes go into `main` and ship in the next release. Only the latest release is supported, so please upgrade before reporting:
+
+```bash
+go install github.com/devenock/specyl@latest
+```
 
 ## Reporting a vulnerability
 
-Please report security issues privately using [GitHub's private vulnerability reporting](https://github.com/devenock/specyl/security/advisories/new) for this repository, rather than opening a public issue. This lets us investigate and prepare a fix before the details are public.
+Please report privately through [GitHub's vulnerability reporting](https://github.com/devenock/specyl/security/advisories/new), not in a public issue.
 
-Include, where possible:
+It helps to include:
 
-- A description of the issue and its potential impact
-- Steps to reproduce (a minimal target project that triggers it is ideal, since this tool's main attack surface is *analyzing* a target codebase)
-- The version/commit you tested against
+- what the issue is and what an attacker could do with it
+- how to reproduce it. A small Go project that triggers it is ideal, since Specyl's main input is code it didn't write
+- the version (`specyl --version`) or commit you tested
 
-We'll acknowledge reports as promptly as we can and keep you updated as a fix is prepared.
+We'll acknowledge the report as soon as we can and keep you updated while we work on a fix.
 
 ## Scope
 
-`specyl` parses and analyzes a target Go project's source (AST-only — it never executes the target project's code) to generate API documentation. Security-relevant areas include:
+Specyl parses Go source. It never builds or runs the project it scans, except for the optional `go vet ./...` pre-flight check. In scope:
 
-- Path traversal or symlink-following while walking a target project (see `pkg/analyzer`'s symlink-safety checks)
-- Injection into generated output that gets rendered or executed elsewhere (e.g. the generated Swagger UI HTML)
-- The optional `go vet ./...` pre-flight build check, which does invoke the Go toolchain against the target project's code
+- reading or writing files outside the target project, for example through symlinks or `..` paths. All file access goes through `os.Root`
+- a config file in a cloned repo making Specyl write somewhere unexpected
+- content from the scanned code that ends up executing in the generated Swagger UI or Postman collection
+- the local preview server, which binds to `127.0.0.1` and rejects requests with a non-loopback `Host` header
+- the `go vet` pre-flight check, which runs the Go toolchain against the target project
 
-Issues in a *target project being analyzed* (i.e., bugs in someone else's Go code) are out of scope unless specyl's handling of that code creates a vulnerability in specyl itself or in its output.
+Bugs in the project being scanned are out of scope, unless the way Specyl handles them causes one of the problems above.

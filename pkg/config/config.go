@@ -3,12 +3,15 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/devenock/specyl/internal/projectfs"
 )
 
-// Config represent application configuration
+// Config is the merged result of the config file, environment and flags for one run.
 type Config struct {
 	ProjectPath       string
 	Output            string
@@ -23,37 +26,21 @@ type Config struct {
 	Verbose           bool
 	Quiet             bool
 	WriteAnnotations  bool
-	OutputFromFlag    bool
+	OutputFromFlag    bool // Output was typed on the command line, so it may point outside the project.
 	SkipBuildCheck    bool
 	RequiredByDefault bool
 	AuthMiddleware    []string
 	Tags              []string
 }
 
-// ServerConfig represent a server configuration
+// ServerConfig is an entry under servers: in .specyl.yaml.
 type ServerConfig struct {
 	URL         string `yaml:"url"`
 	Description string `yaml:"description"`
 }
 
-func readProjectFile(projectPath, name string) ([]byte, error) {
-	root, err := os.OpenRoot(projectPath)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	info, err := root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, os.ErrNotExist
-	}
-	return root.ReadFile(name)
-}
-
 func detectProjectName(projectPath string) string {
-	data, err := readProjectFile(projectPath, "go.mod")
+	data, err := projectfs.ReadFile(projectPath, "go.mod")
 	if err != nil {
 		return "API Documentation"
 	}
@@ -81,13 +68,12 @@ func detectProjectName(projectPath string) string {
 	return "API Documentation"
 }
 
+// Validate checks the config and fills in defaults.
 func (c *Config) Validate() error {
-	// check if project path exists
 	if _, err := os.Stat(c.ProjectPath); os.IsNotExist(err) {
 		return errors.New("project path does not exist: " + c.ProjectPath + " (check the path or run from the project root)")
 	}
 
-	// validate documentation type
 	validTypes := map[string]bool{
 		"swagger": true,
 		"postman": true,
@@ -97,7 +83,6 @@ func (c *Config) Validate() error {
 		return errors.New("invalid documentation type \"" + c.DocType + "\": use swagger or postman (set --type or run with interactive mode)")
 	}
 
-	// set defaults
 	if c.Output == "" {
 		c.Output = "./docs"
 	}
@@ -127,8 +112,16 @@ func checkOutputWithinWorkingDir(output string) error {
 	if err != nil {
 		return fmt.Errorf("resolve working directory: %w", err)
 	}
+	if cwd, err = filepath.EvalSymlinks(cwd); err != nil {
+		return fmt.Errorf("resolve working directory: %w", err)
+	}
 	absOutput, err := filepath.Abs(output)
 	if err != nil {
+		return fmt.Errorf("resolve output path %q: %w", output, err)
+	}
+	// Resolve symlinks too: a lexically in-tree path like ./docs can still point
+	// anywhere if docs is a symlink shipped by the project being scanned.
+	if absOutput, err = evalExistingSymlinks(absOutput); err != nil {
 		return fmt.Errorf("resolve output path %q: %w", output, err)
 	}
 	rel, err := filepath.Rel(cwd, absOutput)
@@ -143,7 +136,28 @@ func checkOutputWithinWorkingDir(output string) error {
 	return nil
 }
 
-// ShouldExclude checks if a path should be excluded
+// evalExistingSymlinks resolves symlinks in the longest existing prefix of the
+// absolute path p and re-appends the part that doesn't exist yet.
+func evalExistingSymlinks(p string) (string, error) {
+	var missing []string
+	for {
+		resolved, err := filepath.EvalSymlinks(p)
+		if err == nil {
+			return filepath.Join(append([]string{resolved}, missing...)...), nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(p)
+		if parent == p {
+			return "", err
+		}
+		missing = append([]string{filepath.Base(p)}, missing...)
+		p = parent
+	}
+}
+
+// ShouldExclude reports whether a directory name is in the exclude list.
 func (c *Config) ShouldExclude(path string) bool {
 	for _, exclude := range c.Exclude {
 		if path == exclude {

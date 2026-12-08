@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -126,6 +127,43 @@ func TestValidate_AllowsOutputUnderWorkingDir(t *testing.T) {
 		if err := cfg.Validate(); err != nil {
 			t.Errorf("Output=%q: unexpected error: %v", out, err)
 		}
+	}
+}
+
+func TestValidate_RejectsSymlinkedOutputEscapingWorkingDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks requires elevated privileges on Windows")
+	}
+	cwd := t.TempDir()
+	if err := os.Symlink(t.TempDir(), filepath.Join(cwd, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+
+	for _, out := range []string{"./docs", "./docs/api"} {
+		cfg := &Config{ProjectPath: cwd, DocType: "swagger", Output: out}
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("Output=%q: expected error for a symlink resolving outside the working directory, got nil", out)
+		}
+	}
+}
+
+func TestValidate_AllowsSymlinkedOutputInsideWorkingDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks requires elevated privileges on Windows")
+	}
+	cwd := t.TempDir()
+	if err := os.Mkdir(filepath.Join(cwd, "real-docs"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(cwd, "real-docs"), filepath.Join(cwd, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(cwd)
+
+	cfg := &Config{ProjectPath: cwd, DocType: "swagger", Output: "./docs/api"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 }
 

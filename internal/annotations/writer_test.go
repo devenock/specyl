@@ -125,9 +125,14 @@ func CreateUser(w http.ResponseWriter, r *http.Request) {
 		{
 			Path: "/users", Method: "POST", Summary: "CreateUser",
 			SourceFile: file, HandlerName: "CreateUser",
-			RequestBody:      &models.RequestBody{},
-			RequestTypeName:  "CreateUserRequest",
-			ResponseTypeName: "UserResponse", // declared in "handlers" itself - must stay bare
+			RequestBody:     &models.RequestBody{},
+			RequestTypeName: "CreateUserRequest",
+			Responses: map[int]models.Response{
+				// UserResponse is declared in "handlers" itself - must stay bare.
+				200: {Content: map[string]models.Content{"application/json": {Schema: models.Schema{Ref: "#/components/schemas/UserResponse"}}}},
+				400: {Content: map[string]models.Content{"application/json": {Schema: models.Schema{Ref: "#/components/schemas/models.ErrorBody"}}}},
+				204: {},
+			},
 		},
 	}
 	typePackageName := map[string]string{
@@ -147,8 +152,14 @@ func CreateUser(w http.ResponseWriter, r *http.Request) {
 	if !strings.Contains(content, `// @Param request body models.CreateUserRequest true "Request body"`) {
 		t.Errorf("expected the cross-package request type to be qualified as models.CreateUserRequest, got:\n%s", content)
 	}
-	if !strings.Contains(content, `// @Success 200 {object} UserResponse "Success"`) {
-		t.Errorf("expected the same-package response type to stay bare (UserResponse), got:\n%s", content)
+	for _, want := range []string{
+		`// @Success 200 {object} UserResponse "OK"`,
+		`// @Success 204 "No Content"`,
+		`// @Failure 400 {object} models.ErrorBody "Bad Request"`,
+	} {
+		if !strings.Contains(content, want) {
+			t.Errorf("missing %q (same-package types stay bare, package-qualified components use the import alias), got:\n%s", want, content)
+		}
 	}
 }
 
@@ -184,6 +195,37 @@ func GetUser(w http.ResponseWriter, r *http.Request) {}
 	}
 	if !strings.Contains(content, "// @Router /users/{id} [get]") {
 		t.Errorf("expected updated @Router line, got:\n%s", content)
+	}
+}
+
+func TestWriteSwagAnnotations_KeepsPlainCommentsContainingAt(t *testing.T) {
+	dir := t.TempDir()
+	file := writeSource(t, dir, "handlers.go", `package handlers
+
+import "net/http"
+
+// GetUser returns a user.
+// Owner: @platform-team, contact docs@example.com
+func GetUser(w http.ResponseWriter, r *http.Request) {}
+`)
+
+	endpoints := []models.Endpoint{
+		{Path: "/users/{id}", Method: "GET", Summary: "GetUser", SourceFile: file, HandlerName: "GetUser"},
+	}
+	if _, err := WriteSwagAnnotations(dir, endpoints, "", nil); err != nil {
+		t.Fatalf("WriteSwagAnnotations: %v", err)
+	}
+	out, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(out)
+
+	if !strings.Contains(content, "// Owner: @platform-team, contact docs@example.com\n") {
+		t.Errorf("a user comment containing @ was deleted:\n%s", content)
+	}
+	if !strings.Contains(content, "// @Router /users/{id} [get]") {
+		t.Errorf("expected swag block to be written, got:\n%s", content)
 	}
 }
 
@@ -270,5 +312,72 @@ func TestWriteSwagAnnotations_SkipsEndpointsWithoutSourceInfo(t *testing.T) {
 	}
 	if n != 0 {
 		t.Errorf("wrote %d files, want 0 (no SourceFile/HandlerName means nothing to write)", n)
+	}
+}
+
+func TestBuildSwagBlock_MediaHeadersFormsAndSchemes(t *testing.T) {
+	str := models.Schema{Type: "string"}
+	ep := models.Endpoint{
+		Path: "/avatar", Method: "PUT", Summary: "Upload avatar",
+		Parameters: []models.Parameter{
+			{Name: "id", In: "path", Required: true, Schema: models.Schema{Type: "integer"}},
+			{Name: "X-Request-ID", In: "header", Schema: str},
+			{Name: "theme", In: "cookie", Schema: str},
+		},
+		RequestBody: &models.RequestBody{Content: map[string]models.Content{
+			"multipart/form-data": {Schema: models.Schema{Type: "object", Required: []string{"file"}, Properties: map[string]models.Schema{
+				"file": {Type: "string", Format: "binary"}, "alt": str,
+			}}},
+		}},
+		Responses: map[int]models.Response{
+			201: {Headers: map[string]models.Header{"Location": {Schema: str}},
+				Content: map[string]models.Content{"application/json": {Schema: models.Schema{Ref: "#/components/schemas/Avatar"}}}},
+			413: {Content: map[string]models.Content{"text/plain": {Schema: str}}},
+		},
+		Security: []map[string][]string{{"ApiKeyAuth": {}}},
+	}
+	got := strings.Join(buildSwagBlock(ep, []models.Endpoint{ep}, "", "handlers", nil, nil), "\n")
+	for _, want := range []string{
+		"// @Accept mpfd",
+		"// @Produce json,plain",
+		`// @Param id path integer true "id"`,
+		`// @Param X-Request-ID header string false "X-Request-ID"`,
+		`// @Param file formData file true "file"`,
+		`// @Param alt formData string false "alt"`,
+		`// @Success 201 {object} Avatar "Created"`,
+		`// @Header 201 {string} Location "Location"`,
+		`// @Failure 413 {string} string "Request Entity Too Large"`,
+		"// @Security ApiKeyAuth",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "theme") {
+		t.Errorf("cookie parameter emitted; swag (Swagger 2.0) has no cookie parameters:\n%s", got)
+	}
+	if strings.Contains(got, "@Param request body") {
+		t.Errorf("form body must be formData params, not a body param:\n%s", got)
+	}
+}
+
+func TestSecurityDefinitions(t *testing.T) {
+	got := strings.Join(SecurityDefinitions(map[string]models.SecurityScheme{
+		"BasicAuth":  {Type: "http", Scheme: "basic"},
+		"BearerAuth": {Type: "http", Scheme: "bearer"},
+		"TokenAuth":  {Type: "apiKey", In: "header", Name: "Authorization", ValuePrefix: "Token"},
+		"KeyAuth":    {Type: "apiKey", In: "query", Name: "api_key"},
+		"CookieAuth": {Type: "apiKey", In: "cookie", Name: "sid"},
+	}), "\n")
+	for _, want := range []string{
+		"// @securityDefinitions.basic BasicAuth",
+		"// @securityDefinitions.apikey BearerAuth\n// @in header\n// @name Authorization",
+		"// @securityDefinitions.apikey TokenAuth\n// @in header\n// @name Authorization\n// @description Type \"Token\"",
+		"// @securityDefinitions.apikey KeyAuth\n// @in query\n// @name api_key",
+		"Swagger 2.0 has no cookie auth",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
 	}
 }

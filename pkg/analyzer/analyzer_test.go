@@ -42,6 +42,14 @@ func analyze(t *testing.T, dir, framework string) *models.APISpec {
 	return spec
 }
 
+// deref follows a $ref into the spec's models; other schemas are returned unchanged.
+func deref(spec *models.APISpec, s models.Schema) models.Schema {
+	if name, ok := strings.CutPrefix(s.Ref, "#/components/schemas/"); ok {
+		return spec.Models[name]
+	}
+	return s
+}
+
 func findEndpoint(t *testing.T, spec *models.APISpec, method, path string) models.Endpoint {
 	t.Helper()
 	for _, e := range spec.Endpoints {
@@ -108,7 +116,7 @@ func AuthMiddleware() gin.HandlerFunc { return nil }
 	if create.RequestTypeName != "CreateUserRequest" {
 		t.Errorf("RequestTypeName = %q, want CreateUserRequest", create.RequestTypeName)
 	}
-	if !strings.Contains(create.Description, "creates a new user") {
+	if !strings.Contains(strings.ToLower(create.Description), "creates a new user") {
 		t.Errorf("Description = %q, want it to include the doc comment", create.Description)
 	}
 
@@ -582,7 +590,7 @@ func main() {
 	if !ok {
 		t.Fatalf("CreateUser: expected a 201 response, got %v", create.Responses)
 	}
-	createdSchema := created.Content["application/json"].Schema
+	createdSchema := deref(spec, created.Content["application/json"].Schema)
 	if _, ok := createdSchema.Properties["id"]; !ok {
 		t.Errorf("201 response schema = %v, want UserResponse properties (id, email)", createdSchema)
 	}
@@ -590,7 +598,7 @@ func main() {
 	if !ok {
 		t.Fatalf("CreateUser: expected a 400 response, got %v", create.Responses)
 	}
-	badReqSchema := badReq.Content["application/json"].Schema
+	badReqSchema := deref(spec, badReq.Content["application/json"].Schema)
 	if _, ok := badReqSchema.Properties["message"]; !ok {
 		t.Errorf("400 response schema = %v, want ErrorResponse properties (message, code)", badReqSchema)
 	}
@@ -648,7 +656,7 @@ func main() {
 	spec := analyze(t, dir, "echo")
 	ping := findEndpoint(t, spec, "GET", "/ping")
 	resp, ok := ping.Responses[200]
-	if !ok || resp.Content["application/json"].Schema.Properties["status"].Type != "string" {
+	if !ok || deref(spec, resp.Content["application/json"].Schema).Properties["status"].Type != "string" {
 		t.Errorf("Ping: Responses = %v, want 200 with PingResponse schema", ping.Responses)
 	}
 
@@ -687,12 +695,12 @@ func main() {
 
 	spec := analyze(t, dir, "fiber")
 	get := findEndpoint(t, spec, "GET", "/items")
-	if resp, ok := get.Responses[200]; !ok || resp.Content["application/json"].Schema.Properties["name"].Type != "string" {
+	if resp, ok := get.Responses[200]; !ok || deref(spec, resp.Content["application/json"].Schema).Properties["name"].Type != "string" {
 		t.Errorf("Get: Responses = %v, want 200 with ItemResponse schema (default status)", get.Responses)
 	}
 
 	create := findEndpoint(t, spec, "POST", "/items")
-	if resp, ok := create.Responses[201]; !ok || resp.Content["application/json"].Schema.Properties["name"].Type != "string" {
+	if resp, ok := create.Responses[201]; !ok || deref(spec, resp.Content["application/json"].Schema).Properties["name"].Type != "string" {
 		t.Errorf("Create: Responses = %v, want 201 with ItemResponse schema (chained .Status().JSON())", create.Responses)
 	}
 }
@@ -738,11 +746,11 @@ func main() {
 	ep := findEndpoint(t, spec, "POST", "/handle")
 
 	ok, hasOK := ep.Responses[200]
-	if !hasOK || ok.Content["application/json"].Schema.Properties["result"].Type != "string" {
+	if !hasOK || deref(spec, ok.Content["application/json"].Schema).Properties["result"].Type != "string" {
 		t.Errorf("Responses[200] = %v, want OKResponse schema", ep.Responses[200])
 	}
 	bad, hasBad := ep.Responses[400]
-	if !hasBad || bad.Content["application/json"].Schema.Properties["error"].Type != "string" {
+	if !hasBad || deref(spec, bad.Content["application/json"].Schema).Properties["error"].Type != "string" {
 		t.Errorf("Responses[400] = %v, want FailResponse schema (from the other branch, not conflated with 200)", ep.Responses[400])
 	}
 }
@@ -779,8 +787,8 @@ func main() {
 	if !ok {
 		t.Fatalf("GetThing: Responses = %v, want 404 resolved through respondError", ep.Responses)
 	}
-	if _, ok := resp.Content["application/json"].Schema.Properties["error"]; !ok {
-		t.Errorf("404 response schema = %v, want an \"error\" property inferred from gin.H{\"error\": msg}", resp.Content["application/json"].Schema)
+	if _, ok := deref(spec, resp.Content["application/json"].Schema).Properties["error"]; !ok {
+		t.Errorf("404 response schema = %v, want an \"error\" property inferred from gin.H{\"error\": msg}", deref(spec, resp.Content["application/json"].Schema))
 	}
 }
 
@@ -1093,8 +1101,8 @@ func main() {
 	if !ok {
 		t.Fatalf("GetWidget: Responses = %v, want 200 (net/http default status when WriteHeader is never called)", ep.Responses)
 	}
-	if resp.Content["application/json"].Schema.Properties["name"].Type != "string" {
-		t.Errorf("200 response schema = %v, want Widget properties", resp.Content["application/json"].Schema)
+	if deref(spec, resp.Content["application/json"].Schema).Properties["name"].Type != "string" {
+		t.Errorf("200 response schema = %v, want Widget properties", deref(spec, resp.Content["application/json"].Schema))
 	}
 }
 
@@ -1122,7 +1130,7 @@ func main() {
 	if !ok {
 		t.Fatalf("Health: Responses = %v, want 200", ep.Responses)
 	}
-	schema := resp.Content["application/json"].Schema
+	schema := deref(spec, resp.Content["application/json"].Schema)
 	for _, key := range []string{"status", "version"} {
 		if prop, ok := schema.Properties[key]; !ok || prop.Type != "string" {
 			t.Errorf("schema.Properties[%q] = %v, want a string placeholder inferred from the gin.H key", key, prop)
@@ -1162,8 +1170,8 @@ func main() {
 	if !ok {
 		t.Fatalf("GetUser: Responses = %v, want 200", ep.Responses)
 	}
-	if _, ok := resp.Content["application/json"].Schema.Properties["id"]; !ok {
-		t.Errorf("schema = %v, want UserResponse's \"id\" property resolved from buildResponse's return type", resp.Content["application/json"].Schema)
+	if _, ok := deref(spec, resp.Content["application/json"].Schema).Properties["id"]; !ok {
+		t.Errorf("schema = %v, want UserResponse's \"id\" property resolved from buildResponse's return type", deref(spec, resp.Content["application/json"].Schema))
 	}
 }
 
@@ -1434,10 +1442,10 @@ func Home(w http.ResponseWriter, r *http.Request)       {}
 	if create.RequestTypeName != "Item" {
 		t.Errorf("RequestTypeName = %q, want Item (from json.NewDecoder(r.Body).Decode(&it))", create.RequestTypeName)
 	}
-	if resp, ok := create.Responses[201]; !ok || resp.Content["application/json"].Schema.Properties["name"].Type != "string" {
+	if resp, ok := create.Responses[201]; !ok || deref(spec, resp.Content["application/json"].Schema).Properties["name"].Type != "string" {
 		t.Errorf("Responses = %v, want 201 with the Item schema", create.Responses)
 	}
-	if !strings.Contains(create.Description, "creates an item") {
+	if !strings.Contains(strings.ToLower(create.Description), "creates an item") {
 		t.Errorf("Description = %q, want it to include the doc comment", create.Description)
 	}
 

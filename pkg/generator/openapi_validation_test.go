@@ -242,3 +242,52 @@ func kitchenSinkSpec() *models.APISpec {
 		},
 	}
 }
+
+// Every non-JSON media type, header/cookie parameter, response header and security scheme kind
+// must still produce a valid OpenAPI 3.0 document.
+func TestSwaggerGenerate_MediaHeadersAndSchemesAreValidOpenAPI(t *testing.T) {
+	str := models.Schema{Type: "string"}
+	spec := &models.APISpec{
+		Title: "Media", Version: "1.0.0",
+		SecuritySchemes: map[string]models.SecurityScheme{
+			"BasicAuth":  {Type: "http", Scheme: "basic"},
+			"ApiKeyAuth": {Type: "apiKey", In: "header", Name: "X-API-Key"},
+			"CookieAuth": {Type: "apiKey", In: "cookie", Name: "session_id"},
+			"BearerAuth": {Type: "http", Scheme: "bearer", BearerFormat: "JWT"},
+		},
+		Endpoints: []models.Endpoint{{
+			Method: "POST", Path: "/upload",
+			Parameters: []models.Parameter{
+				{Name: "X-Request-ID", In: "header", Schema: str},
+				{Name: "theme", In: "cookie", Schema: str},
+			},
+			RequestBody: &models.RequestBody{Required: true, Content: map[string]models.Content{
+				"multipart/form-data": {Schema: models.Schema{Type: "object", Properties: map[string]models.Schema{
+					"file": {Type: "string", Format: "binary"}, "title": str,
+				}}},
+			}},
+			Responses: map[int]models.Response{
+				201: {Description: "Created", Headers: map[string]models.Header{"Location": {Schema: str}},
+					Content: map[string]models.Content{"application/xml": {Schema: models.Schema{}}}},
+				400: {Description: "Bad Request", Content: map[string]models.Content{"text/plain": {Schema: str}}},
+				200: {Description: "OK", Content: map[string]models.Content{"application/octet-stream": {Schema: models.Schema{Type: "string", Format: "binary"}}}},
+			},
+			Security: []map[string][]string{{"BasicAuth": {}}, {"ApiKeyAuth": {}}, {"CookieAuth": {}}, {"BearerAuth": {}}},
+		}},
+	}
+	dir := t.TempDir()
+	cfg := &config.Config{Output: dir, Title: spec.Title, Version: spec.Version, Quiet: true}
+	if err := NewSwaggerGenerator(cfg).Generate(spec); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	validateOpenAPI(t, filepath.Join(dir, "openapi.json"))
+
+	doc := NewSwaggerGenerator(cfg).convertToOpenAPI(spec)
+	schemes := doc["components"].(map[string]interface{})["securitySchemes"].(map[string]interface{})
+	if got := schemes["ApiKeyAuth"].(map[string]interface{}); got["in"] != "header" || got["name"] != "X-API-Key" {
+		t.Errorf("ApiKeyAuth = %v", got)
+	}
+	if got := schemes["BasicAuth"].(map[string]interface{}); got["scheme"] != "basic" {
+		t.Errorf("BasicAuth = %v", got)
+	}
+}

@@ -1,0 +1,406 @@
+components:
+  schemas:
+    Author:
+      properties:
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        name:
+          type: string
+      type: object
+    Book:
+      properties:
+        author:
+          $ref: '#/components/schemas/Author'
+        createdAt:
+          format: date-time
+          type: string
+        genre:
+          enum:
+            - fiction
+            - non-fiction
+            - poetry
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        isbn:
+          type: string
+        price:
+          format: double
+          type: number
+        title:
+          type: string
+      type: object
+    Error:
+      properties:
+        errors:
+          additionalProperties: true
+          type: object
+      type: object
+    Review:
+      properties:
+        bookId:
+          format: int64
+          minimum: 0
+          type: integer
+        comment:
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        rating:
+          format: int64
+          type: integer
+      type: object
+    bookCreateRequest:
+      properties:
+        book:
+          properties:
+            authorId:
+              format: int64
+              minimum: 0
+              type: integer
+            genre:
+              enum:
+                - fiction
+                - non-fiction
+                - poetry
+              type: string
+            isbn:
+              maxLength: 13
+              minLength: 13
+              type: string
+            price:
+              format: double
+              minimum: 0
+              type: number
+            title:
+              maxLength: 200
+              type: string
+          required:
+            - title
+            - isbn
+            - genre
+            - authorId
+          type: object
+      type: object
+    bookListResponse:
+      properties:
+        books:
+          items:
+            $ref: '#/components/schemas/Book'
+          type: array
+        count:
+          format: int64
+          type: integer
+      type: object
+    bookResponse:
+      properties:
+        book:
+          $ref: '#/components/schemas/Book'
+      type: object
+    reviewCreateRequest:
+      properties:
+        comment:
+          maxLength: 2000
+          type: string
+        rating:
+          format: int64
+          maximum: 5
+          minimum: 1
+          type: integer
+      required:
+        - rating
+      type: object
+  securitySchemes:
+    BearerAuth:
+      bearerFormat: JWT
+      description: JWT bearer token in the Authorization header (checked by auth.JWT)
+      scheme: bearer
+      type: http
+info:
+  title: bookstore-echo
+  version: 1.0.0
+openapi: 3.0.3
+paths:
+  /api/books:
+    get:
+      description: Returns books, optionally filtered by genre.
+      operationId: listBooks
+      parameters:
+        - in: query
+          name: genre
+          schema:
+            type: string
+        - in: query
+          name: offset
+          schema:
+            format: int64
+            type: integer
+        - in: query
+          name: limit
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bookListResponse'
+          description: OK
+          headers:
+            X-Total-Count:
+              schema:
+                type: integer
+      summary: List books
+      tags:
+        - books
+    post:
+      description: Adds a book to the catalogue.
+      operationId: createBook
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/bookCreateRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bookResponse'
+          description: Created
+          headers:
+            Location:
+              schema:
+                type: string
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Unprocessable Entity
+      security:
+        - BearerAuth: []
+      summary: Create book
+      tags:
+        - books
+  /api/books/{id}:
+    delete:
+      description: Removes a book.
+      operationId: deleteBook
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not Found
+      security:
+        - BearerAuth: []
+      summary: Delete book
+      tags:
+        - books
+    get:
+      description: Returns a single book by ID.
+      operationId: getBook
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bookResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not Found
+      summary: Get book
+      tags:
+        - books
+  /api/books/{id}/cover:
+    put:
+      description: Replaces a book's cover image (multipart upload, max 5 MB).
+      operationId: uploadCover
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              properties:
+                alt:
+                  type: string
+                cover:
+                  format: binary
+                  type: string
+              type: object
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/bookResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Not Found
+        "413":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Request Entity Too Large
+      security:
+        - BearerAuth: []
+      summary: Upload cover
+      tags:
+        - books
+  /api/books/{id}/reviews:
+    get:
+      description: Returns every review of a book.
+      operationId: listReviews
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/Review'
+                type: array
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Bad Request
+      summary: List reviews
+      tags:
+        - books
+    post:
+      description: Rates a book from 1 to 5.
+      operationId: addReview
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reviewCreateRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Bad Request
+        "404":
+          content:
+            application/json:
+              schema:
+                properties:
+                  message: {}
+                type: object
+          description: Not Found
+        "422":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+          description: Unprocessable Entity
+      security:
+        - BearerAuth: []
+      summary: Add review
+      tags:
+        - books
+  /api/health:
+    get:
+      description: Reports whether the service is up.
+      operationId: health
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  status:
+                    type: string
+                type: object
+          description: OK
+      summary: Health
+      tags:
+        - health
+servers:
+  - description: Development server
+    url: http://localhost:8083

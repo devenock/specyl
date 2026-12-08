@@ -3,7 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Specyl</title>
+  <title>Specyl docs</title>
+  <meta name="description" content="How to install, run and configure Specyl, which generates OpenAPI and Postman docs from Go source code.">
+  <script>
+    try {
+      const saved = localStorage.getItem('specylTheme');
+      const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+      document.documentElement.dataset.theme = saved || (prefersLight ? 'light' : 'dark');
+    } catch {}
+  </script>
   <style>
     /* ── Tokens ──────────────────────────────────────────────── */
     :root {
@@ -83,12 +91,21 @@
       transition: border-color 0.12s, color 0.12s;
     }
     .theme-btn:hover { border-color: var(--muted); color: var(--text); }
+    .menu-btn {
+      display: none;
+      margin-right: 0.75rem;
+      width: 30px; height: 30px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .hdr-brand { margin-right: auto; }
+    [hidden] { display: none !important; }
 
     /* ── Layout ──────────────────────────────────────────────── */
-    /* Sidebar and TOC are fixed-width; .main is the flexible middle
-       column and centers its (reading-width-capped) content within
-       whatever space remains, so the page always fills the viewport
-       width instead of leaving dead space when the TOC is empty. */
     .layout { display: flex; padding-top: var(--header-h); min-height: 100vh; }
 
     /* ── Sidebar ─────────────────────────────────────────────── */
@@ -232,13 +249,6 @@
     /* ── Sections ────────────────────────────────────────────── */
     .section { margin-bottom: 2.75rem; }
 
-    .section-rule {
-      /* One section is shown at a time (see pagination JS below), so these
-         no longer sit between visible content - hidden rather than removed
-         to keep the section markup/spacing untouched. */
-      display: none;
-    }
-
     h2 {
       font-size: 0.8125rem;
       font-weight: 600;
@@ -297,8 +307,7 @@
       padding: 0;
       line-height: 1.75;
     }
-    .c { color: var(--muted); }  /* comment */
-    .p { color: var(--green); }  /* prompt $ */
+    .c { color: var(--muted); }
 
     .copy-btn {
       position: absolute;
@@ -340,16 +349,7 @@
     tr:last-child td { border-bottom: none; }
     tr:hover td { background: var(--surface-hi); }
 
-    /* ── Callout ─────────────────────────────────────────────── */
-    .callout {
-      border-left: 2px solid var(--accent);
-      background: var(--accent-dim);
-      border-radius: 0 var(--radius) var(--radius) 0;
-      padding: 0.75rem 1rem;
-      margin: 1rem 0;
-      font-size: 0.875rem;
-      color: var(--muted);
-    }
+    td code { white-space: nowrap; }
 
     /* ── Pager ───────────────────────────────────────────────── */
     .pager {
@@ -386,8 +386,19 @@
       .toc { display: none; }
     }
     @media (max-width: 860px) {
-      .sidebar { display: none; }
-      .main { padding: 2rem 1.5rem 4rem; }
+      .menu-btn { display: inline-flex; align-items: center; justify-content: center; }
+      .sidebar {
+        display: none;
+        position: fixed;
+        left: 0;
+        z-index: 90;
+        width: min(280px, 85vw);
+        background: var(--bg);
+        box-shadow: 8px 0 24px rgba(0, 0, 0, 0.35);
+      }
+      .sidebar.open { display: block; }
+      .main { padding: 2rem 1.25rem 4rem; }
+      .hdr-right { gap: 0.875rem; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -398,38 +409,36 @@
 <body>
 
   <header class="hdr">
+    <button class="menu-btn" id="menuBtn" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button>
     <a href="index.html" class="hdr-brand">Specyl</a>
     <div class="hdr-right">
       <a href="index.html">Home</a>
       <a href="https://github.com/devenock/specyl" target="_blank" rel="noopener">GitHub</a>
-      <button class="theme-btn" id="themeBtn" aria-label="Toggle theme">☀</button>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch colour theme">☀</button>
     </div>
   </header>
 
   <div class="layout">
 
-    <aside class="sidebar" aria-label="Documentation navigation">
+    <aside class="sidebar" id="sidebar" aria-label="Documentation">
       <nav>
         <div class="nav-section">
-          <span class="nav-label">Getting started</span>
-          <a class="nav-link" href="#why">Why</a>
+          <span class="nav-label">Start here</span>
+          <a class="nav-link" href="#overview">Overview</a>
           <a class="nav-link" href="#install">Install</a>
-          <a class="nav-link" href="#generate">Generate docs</a>
-          <a class="nav-link" href="#output">Output</a>
-          <a class="nav-link" href="#coverage">Coverage</a>
-          <a class="nav-link" href="#applying">Applying it to your project</a>
+          <a class="nav-link" href="#usage">Generating docs</a>
+          <a class="nav-link" href="#detects">What it detects</a>
         </div>
         <div class="nav-section">
-          <span class="nav-label">Usage</span>
-          <a class="nav-link" href="#flags">Flags</a>
-          <a class="nav-link" href="#config">Config file</a>
-          <a class="nav-link" href="#build-check">Build check</a>
-          <a class="nav-link" href="#postman">Postman</a>
+          <span class="nav-label">Guides</span>
+          <a class="nav-link" href="#ci">Using it in CI</a>
+          <a class="nav-link" href="#config">Configuration</a>
+          <a class="nav-link" href="#auth">Auth detection</a>
           <a class="nav-link" href="#docker">Docker</a>
-          <a class="nav-link" href="#ci">CI &amp; scripts</a>
         </div>
         <div class="nav-section">
           <span class="nav-label">Reference</span>
+          <a class="nav-link" href="#flags">Flags</a>
           <a class="nav-link" href="#security">Security</a>
           <a class="nav-link" href="#troubleshooting">Troubleshooting</a>
         </div>
@@ -439,429 +448,391 @@
     <main class="main">
       <div class="main-inner">
 
-      <!-- Hero -->
       <div class="hero">
         <h1 class="hero-name">Specyl</h1>
         <p class="hero-desc">
-          Scan your Go API and generate Swagger/OpenAPI or a Postman Collection —
-          no annotations, no code changes. Supports Gin, Echo, Fiber, Gorilla Mux, and Chi.
+          Specyl reads the source of a Go HTTP API and writes an OpenAPI 3 spec, with Swagger UI, or a Postman collection.
+          You don't add annotations or change your code. It works with Gin, Echo, Fiber, Gorilla Mux, Chi and plain <code>net/http</code>.
         </p>
         <div class="hero-install">
           <span class="hero-prompt">$</span>
           <code>go install github.com/devenock/specyl@latest</code>
-          <button class="hero-copy">Copy</button>
+          <button class="hero-copy" type="button">Copy</button>
         </div>
       </div>
 
-      <!-- Why -->
-      <div class="section" id="why">
-        <h2>Why</h2>
-        <p>The standard way to generate OpenAPI docs for a Go API — <a href="https://github.com/swaggo/swag" target="_blank" rel="noopener">swaggo/swag</a> — works by parsing comment annotations you write above every handler:</p>
+      <section class="section" id="overview">
+        <h2>Overview</h2>
+        <p><a href="https://github.com/swaggo/swag" target="_blank" rel="noopener">swaggo/swag</a> builds a spec from comments you write above each handler:</p>
         <div class="code-block">
-          <pre><code><span class="c">// @Summary      Show an account
-// @Router       /accounts/{id} [get]
-// @Param        id   path  int  true  "Account ID"
-// @Success      200  {object}  model.Account</span>
+          <pre><code><span class="c">// @Summary  Show an account
+// @Router   /accounts/{id} [get]
+// @Param    id  path  int  true  "Account ID"
+// @Success  200 {object} model.Account</span>
 func (c *Controller) ShowAccount(ctx *gin.Context) {</code></pre>
-          <button class="copy-btn">Copy</button>
         </div>
-        <p>That's a real, well-established tool, but the annotations are a second source of truth you maintain by hand: add an endpoint and forget the comment block, and the docs silently fall behind the code with no error to catch it.</p>
-        <p><strong>specyl removes that step entirely.</strong> It reads your code as-is — route registrations, handler signatures, request/response structs, binding calls — via Go's own AST parser, the same way <code>go vet</code> or <code>gofmt</code> do, and builds the OpenAPI/Postman spec from what's actually there. No comments to write, no existing code to touch.</p>
-        <p>One consequence of that: because there's nothing to keep in sync, docs stay accurate as you build incrementally. Register one handler, generate, ship; add the next one whenever it's ready, generate again — each run reflects exactly what's in the code at that moment, with zero extra steps. (To be precise: every run is a full, fresh scan of the project, not a cached diff of what changed — "incremental" describes the workflow this enables, not an incremental-build engine under the hood.)</p>
-        <p>"No annotations" only helps if the scanner is actually reliable, so the analyzer is built to degrade honestly rather than guess silently: it resolves route groups, auth middleware, embedded struct fields, query/path parameters, and response bodies across real-world patterns in Gin, Echo, Fiber, Gorilla Mux, and Chi; falls back to generic <code>net/http</code>-style detection for anything else; and surfaces ambiguity instead of hiding it — a <code>.go</code> file that fails to parse, a framework it can't confidently pick between, or zero endpoints found are all reported explicitly (<code>-v</code> for detail) rather than producing a spec that looks complete but silently isn't.</p>
-      </div>
+        <p>Those comments are a second copy of the API that nothing checks. Add an endpoint, forget the comment, and the docs are wrong without anyone noticing.</p>
+        <p>Specyl parses the code itself: where routes are registered, which middleware guards them, what each handler binds and writes. When it can't work something out, it says so in the spec and in a coverage report instead of guessing. <code>--strict</code> turns those gaps into a failing build.</p>
+        <h3 id="quick-start">Quick start</h3>
+        <div class="code-block">
+          <pre><code>go install github.com/devenock/specyl@latest
+cd your-api
+specyl generate -y --type swagger</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <p>The spec and Swagger UI are written to <code>./docs</code> and open in your browser.</p>
+      </section>
 
-      <hr class="section-rule">
-
-      <!-- Install -->
-      <div class="section" id="install">
+      <section class="section" id="install">
         <h2>Install</h2>
-        <p>Requires Go 1.26.8+. The binary is installed to <code>$(go env GOPATH)/bin</code> — usually <code>~/go/bin</code>. Make sure that directory is on your <code>PATH</code>.</p>
+        <p>Go 1.26.11 or later:</p>
         <div class="code-block">
-          <pre><code><span class="c"># Add to ~/.zshrc or ~/.bashrc if needed</span>
-export PATH="$PATH:$(go env GOPATH)/bin"</code></pre>
-          <button class="copy-btn">Copy</button>
+          <pre><code>go install github.com/devenock/specyl@latest</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
         </div>
-        <p>Verify:</p>
+        <p>The binary goes to <code>$(go env GOPATH)/bin</code>, usually <code>~/go/bin</code>. If your shell can't find <code>specyl</code>, add that directory to your <code>PATH</code>:</p>
         <div class="code-block">
-          <pre><code>specyl --version</code></pre>
-          <button class="copy-btn">Copy</button>
+          <pre><code>export PATH="$PATH:$(go env GOPATH)/bin"</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
         </div>
-        <div class="callout">
-          No Go toolchain? Prebuilt binaries for Linux, macOS, and Windows (amd64/arm64) are published on the
-          <a href="https://github.com/devenock/specyl/releases" target="_blank" rel="noopener">Releases page</a> for every tagged version.
-        </div>
-      </div>
+        <p>Prebuilt binaries for Linux, macOS and Windows are on the <a href="https://github.com/devenock/specyl/releases" target="_blank" rel="noopener">releases page</a>. There's also a <a href="#docker">Docker image</a>.</p>
+      </section>
 
-      <hr class="section-rule">
-
-      <!-- Generate -->
-      <div class="section" id="generate">
-        <h2>Generate docs</h2>
-        <p>Run from your Go project root — the directory that contains <code>go.mod</code> and your route definitions.</p>
+      <section class="section" id="usage">
+        <h2>Generating docs</h2>
+        <p>Run it from the directory that contains <code>go.mod</code>:</p>
         <div class="code-block">
-          <pre><code><span class="c"># Interactive wizard — choose type, output dir, title, etc.</span>
-specyl generate
-
-<span class="c"># Or non-interactive — skip all prompts</span>
-specyl generate --no-interactive --type swagger -o ./docs
-specyl generate --no-interactive --type postman -o ./docs</code></pre>
-          <button class="copy-btn">Copy</button>
+          <pre><code>specyl generate                                   <span class="c"># asks what to generate</span>
+specyl generate -y --type swagger                 <span class="c"># no prompts</span>
+specyl generate -y --type postman -o ./api-docs   <span class="c"># Postman, custom output dir</span>
+specyl generate ../billing-api -y --type swagger  <span class="c"># another project</span></code></pre>
+          <button class="copy-btn" type="button">Copy</button>
         </div>
-        <p>Point at a project in a different directory:</p>
-        <div class="code-block">
-          <pre><code>specyl generate /path/to/your-api --no-interactive --type swagger -o /path/to/your-api/docs</code></pre>
-          <button class="copy-btn">Copy</button>
-        </div>
-        <div class="callout">
-          Run <code>specyl init</code> inside your project to generate a <code>.specyl.yaml</code> config file.
-          Commit it so the whole team shares the same defaults.
-        </div>
-      </div>
 
-      <hr class="section-rule">
-
-      <!-- Output -->
-      <div class="section" id="output">
-        <h2>Output</h2>
+        <h3 id="usage-output">Output</h3>
         <div class="tbl-wrap">
           <table>
-            <thead><tr><th>Type</th><th>Files</th></tr></thead>
+            <thead><tr><th><code>--type</code></th><th>Files written to <code>--output</code> (default <code>./docs</code>)</th></tr></thead>
             <tbody>
-              <tr>
-                <td><code>swagger</code></td>
-                <td><code>openapi.json</code> · <code>openapi.yaml</code> · <code>index.html</code> (Swagger UI)</td>
-              </tr>
-              <tr>
-                <td><code>postman</code></td>
-                <td><code>collection.json</code> (Postman Collection v2.1)</td>
-              </tr>
+              <tr><td><code>swagger</code></td><td><code>openapi.yaml</code>, <code>openapi.json</code>, and <code>index.html</code> with a bundled Swagger UI that works offline</td></tr>
+              <tr><td><code>postman</code></td><td><code>collection.json</code> (Collection v2.1)</td></tr>
             </tbody>
           </table>
         </div>
-        <p><strong>Swagger</strong> — after generating, a local preview server starts automatically (bound to <code>127.0.0.1</code> only — never exposed to your network) and opens <code>index.html</code> in your browser. Pass <code>-q</code>/<code>--quiet</code> in CI or scripts to skip this. The Swagger UI assets are vendored into the binary and written alongside your docs, so the page works fully offline — no CDN calls, nothing to break if you view it later without a network connection. To reopen it later, open <code>./docs/index.html</code> directly in your browser.</p>
-        <p><strong>Postman</strong> — open Postman, click <strong>Import</strong> in the sidebar, and drag <code>collection.json</code> onto the dialog. Endpoints are organized into folders by tag, with example request bodies and bearer auth pre-wired.</p>
-      </div>
+        <p>Every run is a full scan, so the output always matches the code as it is now.</p>
 
-      <hr class="section-rule">
+        <h3 id="usage-preview">Swagger preview</h3>
+        <p>After a <code>swagger</code> run, Specyl serves the docs on <code>127.0.0.1</code> and opens them in your browser. It uses your app's own port if it finds one in the source, otherwise <code>8765</code>. The server stops shortly after the page has loaded. It only starts when you run Specyl from a terminal. Use <code>--serve=false</code> to skip it. You can also open <code>docs/index.html</code> directly.</p>
 
-      <!-- Coverage -->
-      <div class="section" id="coverage">
-        <h2>Coverage</h2>
-        <p>What the analyzer actually detects and emits, checked against the code rather than aspirational.</p>
+        <h3 id="usage-postman">Importing into Postman</h3>
+        <p>In Postman, click <strong>Import</strong> and choose <code>collection.json</code>, or drag the file into the sidebar. Specyl doesn't upload anything itself, and never needs a Postman API key.</p>
 
-        <h3 id="coverage-supported">Supported</h3>
-        <ul>
-          <li>Paths, operations, path and query parameters</li>
-          <li>Request bodies — JSON binding calls (<code>ShouldBindJSON</code>, <code>BodyParser</code>, <code>Decode</code>, and common project-specific wrapper names matched by hint)</li>
-          <li>Response bodies — JSON responses across Gin/Echo/Fiber/Gorilla Mux/Chi/net/http response patterns</li>
-          <li>Bearer auth detection — marks a route <code>security: [BearerAuth]</code> when its middleware looks like auth (or matches your configured <code>auth_middleware</code> list)</li>
-          <li>Struct tags — <code>json</code> (name, <code>omitempty</code>, <code>-</code> to exclude), <code>binding:"required"</code> / <code>validate:"required"</code></li>
-          <li>Embedded struct fields promoted into the parent schema</li>
-          <li>Tags for Swagger UI grouping, derived from the path</li>
-          <li>OpenAPI 3.0.3 and Postman Collection v2.1 output</li>
-          <li>Common external types — <code>time.Time</code>, <code>time.Duration</code>, <code>uuid.UUID</code> (<a href="https://github.com/google/uuid" target="_blank" rel="noopener">google/uuid</a>), and <code>database/sql</code>'s <code>Null*</code> types resolve to their real, verified JSON shape (checked against <code>encoding/json</code>'s actual output, not assumed — <code>sql.NullString</code> looks like it should marshal as a plain string, but it has no custom <code>MarshalJSON</code>, so it's really <code>{"String":...,"Valid":...}</code>)</li>
-        </ul>
-
-        <h3 id="coverage-not-supported">Not yet supported</h3>
-        <ul>
-          <li>Header parameters — not extracted</li>
-          <li>Non-JSON content types — request/response bodies are always modeled as <code>application/json</code>; no multipart/form-data, XML, or plain text</li>
-          <li>Auth schemes other than Bearer — no API Key, Basic Auth, or OAuth2 security scheme detection</li>
-          <li>Enums, example values, response headers — the schema model has fields for all three (so output stays forward-compatible), but nothing in the analyzer populates them yet</li>
-          <li>Any other type from outside the scanned project (a third-party library type not in the supported list above, a shared internal module, etc.) resolves to an empty <code>object</code> with no fields</li>
-          <li>File uploads (<code>multipart/form-data</code>) — not detected</li>
-        </ul>
-        <p>Found a pattern that isn't covered? <a href="https://github.com/devenock/specyl/issues" target="_blank" rel="noopener">Open an issue</a> — new patterns belong in the analyzer, not worked around.</p>
-      </div>
-
-      <hr class="section-rule">
-
-      <!-- Applying it to your project -->
-      <div class="section" id="applying">
-        <h2>Applying it to your project</h2>
-        <p>Your project does not need any changes — the tool reads your existing route definitions.</p>
-
-        <h3 id="applying-layout">Recommended layout</h3>
+        <h3 id="usage-coverage">The coverage report</h3>
+        <p>Every run ends with a line like this:</p>
         <div class="code-block">
-          <pre><code>my-go-api/
-├── go.mod
-├── main.go
-├── handlers/
-├── .specyl.yaml   <span class="c">← optional config (see below)</span>
-└── docs/              <span class="c">← generated output</span></code></pre>
-          <button class="copy-btn">Copy</button>
+          <pre><code>📋 Coverage: 24/26 endpoints fully inferred
+   ⚠️  GET /api/v1/export (ExportCSV): success response shape could not be inferred</code></pre>
+        </div>
+        <p>An endpoint shows up here when Specyl couldn't find its handler or trace its success response. In the spec, that response is described as "Response shape could not be inferred" and has an untyped body. Nothing is filled in with a guess. See <a href="#ts-not-inferred">why this happens</a>.</p>
+      </section>
+
+      <section class="section" id="detects">
+        <h2>What it detects</h2>
+
+        <h3 id="detects-routes">Routes</h3>
+        <ul>
+          <li>Groups and sub-routers, including ones passed into functions in other packages or stored in struct fields</li>
+          <li>chi <code>Route</code>/<code>Mount</code>/<code>With</code>, gorilla <code>PathPrefix().Subrouter()</code> and <code>.Methods()</code>, and Go 1.22 <code>net/http</code> patterns such as <code>"GET /items/{id}"</code></li>
+          <li>Handlers written as functions, methods, closures, handler factories or wrapped in middleware</li>
+        </ul>
+
+        <h3 id="detects-params">Parameters</h3>
+        <ul>
+          <li>Path, query, header and cookie parameters, typed by how the code parses them. For example, <code>strconv.Atoi(c.Query("limit"))</code> gives an <code>integer</code>. The same applies when the value is passed to another function in the project</li>
+          <li>fiber <code>QueryInt</code>/<code>ParamsInt</code>, gin <code>DefaultQuery</code> defaults, and <code>form</code>/<code>query</code> tags on structs</li>
+          <li><code>Authorization</code>, <code>Content-Type</code> and <code>Accept</code> are left out, because OpenAPI describes them through security schemes and media types</li>
+        </ul>
+
+        <h3 id="detects-requests">Request bodies</h3>
+        <ul>
+          <li>Whatever the handler binds: <code>ShouldBindJSON</code>, <code>Bind</code>, <code>BodyParser</code>, <code>json.NewDecoder(r.Body).Decode</code></li>
+          <li>Project helpers such as <code>req.bind(c, &amp;v)</code>, and handlers that delegate to another function</li>
+          <li>File uploads as <code>multipart/form-data</code>, forms as <code>application/x-www-form-urlencoded</code>, and XML and YAML bodies</li>
+        </ul>
+
+        <h3 id="detects-responses">Responses</h3>
+        <ul>
+          <li>Every status code a handler can return, from <code>c.JSON</code>, <code>c.Status(...).JSON</code>, <code>echo.NewHTTPError</code>, <code>fiber.NewError</code>, <code>w.WriteHeader</code> with an encoder, <code>http.Error</code>, go-chi/render, and project helpers like <code>respondJSON(w, 201, x)</code></li>
+          <li>Content type: JSON, XML, YAML, plain text, HTML, files, or whatever <code>Content-Type</code> the handler sets before writing</li>
+          <li>Response headers (<code>Location</code>, <code>X-Total-Count</code>, …), attached only to the responses written after them</li>
+        </ul>
+
+        <h3 id="detects-schemas">Schemas</h3>
+        <ul>
+          <li>Shared schemas under <code>components/schemas</code> with <code>$ref</code>s. Names are package-qualified only when two packages use the same type name</li>
+          <li><code>json</code>, <code>binding</code>/<code>validate</code> (<code>required</code>, <code>oneof</code>, <code>min</code>/<code>max</code>, <code>email</code>, <code>uuid</code>, …), <code>example</code>, <code>enums</code> and <code>format</code> tags</li>
+          <li>Enums from typed constants, embedded structs (including <code>gorm.Model</code>), and map literals typed from their values</li>
+          <li><code>time.Time</code>, <code>uuid.UUID</code>, <code>decimal.Decimal</code>, <code>json.RawMessage</code>, mongo <code>ObjectID</code>, <code>gorm.DeletedAt</code> and <code>sql.Null*</code> serialised the way <code>encoding/json</code> actually writes them</li>
+        </ul>
+
+        <h3 id="detects-auth">Auth</h3>
+        <p>Bearer (marked <code>JWT</code> when a JWT library is used), Basic, API keys in a header, query parameter or cookie, and custom <code>Authorization</code> prefixes such as <code>Token &lt;jwt&gt;</code>. The scheme comes from what the middleware's code checks. If it accepts more than one credential, each is listed as an alternative. See <a href="#auth">Auth detection</a>.</p>
+
+        <h3 id="detects-postman">Postman</h3>
+        <ul>
+          <li>Folders per tag and <code>:param</code> path variables</li>
+          <li>Collection-level auth from the most common scheme</li>
+          <li>Form and file bodies, and example requests and responses</li>
+        </ul>
+
+        <h3 id="detects-not-yet">Not yet supported</h3>
+        <ul>
+          <li>OAuth2 as its own scheme. Routes protected by OAuth2 are documented as Bearer, which is what the server receives. The token URLs and scopes OAuth2 needs aren't in the server's code, so they will come from <code>.specyl.yaml</code></li>
+          <li>Types from modules outside the scanned project, other than those listed above, show up as <code>{}</code></li>
+        </ul>
+        <p>If Specyl misses a pattern your code uses, please <a href="https://github.com/devenock/specyl/issues" target="_blank" rel="noopener">open an issue</a> with a small example.</p>
+      </section>
+
+      <section class="section" id="ci">
+        <h2>Using it in CI</h2>
+        <p>Commit the generated docs, then fail the build when they're out of date or incomplete:</p>
+        <div class="code-block">
+          <pre><code>- run: go install github.com/devenock/specyl@latest
+- run: specyl generate -y --type swagger --check --strict --skip-build-check</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <ul>
+          <li><code>-y</code> stops Specyl from prompting. Specyl also never prompts, or starts the Swagger preview, when it isn't attached to a terminal.</li>
+          <li><code>--check</code> renders the docs in memory and compares them byte for byte with <code>./docs</code>, so a pull request that adds an endpoint without regenerating fails.</li>
+          <li><code>--strict</code> fails if any endpoint appears in the coverage report.</li>
+          <li><code>--skip-build-check</code> saves a <code>go vet</code> run that your pipeline probably does already.</li>
+        </ul>
+        <p>Run <code>--check</code> with the same settings you generated with, either the same flags or the same <code>.specyl.yaml</code>.</p>
+
+        <h3 id="ci-exit-codes">Exit codes</h3>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>0</code></td><td>Success</td></tr>
+              <tr><td><code>1</code></td><td>Usage or configuration error</td></tr>
+              <tr><td><code>2</code></td><td>Runtime error</td></tr>
+              <tr><td><code>3</code></td><td><code>--check</code> found stale docs, or <code>--strict</code> found gaps</td></tr>
+            </tbody>
+          </table>
         </div>
 
-        <h3 id="applying-makefile">Optional Makefile target</h3>
-        <p>So the whole team runs the same command:</p>
+        <h3 id="ci-makefile">Makefile target</h3>
         <div class="code-block">
           <pre><code>docs:
-	specyl generate --no-interactive --type swagger -o ./docs</code></pre>
-          <button class="copy-btn">Copy</button>
+	specyl generate -y --type swagger</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
         </div>
+      </section>
 
-        <h3 id="applying-config">Optional config file</h3>
-        <p>Run <code>specyl init</code> inside your project to create <code>.specyl.yaml</code>. Commit it so everyone shares the same defaults (output dir, title, framework, etc.). In interactive mode, doc type and framework are skipped entirely once set in the file; title, version, base path, and output directory are still prompted but pre-filled with the file's value — press Enter to accept it. Use <code>--no-interactive</code> to skip all prompts and use the file (plus flags/env) as-is.</p>
-      </div>
-
-      <hr class="section-rule">
-
-      <!-- Flags -->
-      <div class="section" id="flags">
-        <h2>Flags</h2>
-
-        <h3 id="flags-core">Core</h3>
-        <div class="tbl-wrap">
-          <table>
-            <thead><tr><th>Flag</th><th>Description</th></tr></thead>
-            <tbody>
-              <tr><td><code>-t, --type</code></td><td>Output type: <code>swagger</code> or <code>postman</code></td></tr>
-              <tr><td><code>-o, --output</code></td><td>Output directory (default: <code>./docs</code>)</td></tr>
-              <tr><td><code>-f, --framework</code></td><td>Force framework: <code>gin</code> · <code>echo</code> · <code>fiber</code> · <code>gorilla</code> · <code>chi</code></td></tr>
-              <tr><td><code>-y, --no-interactive</code></td><td>Disable all prompts — required in CI</td></tr>
-              <tr><td><code>--exclude</code></td><td>Directory names to skip (repeatable). <strong>Replaces</strong> the default list entirely rather than adding to it — if you use this flag, re-list <code>vendor</code>, <code>node_modules</code>, <code>.git</code>, <code>test</code>, <code>tests</code> alongside your own if you still want them skipped</td></tr>
-              <tr><td><code>--tags</code></td><td>Filter endpoints by tag: plain name to include, <code>!name</code> to exclude (comma-separated, mixable)</td></tr>
-              <tr><td><code>--required-by-default</code></td><td>Mark every struct field required unless it has <code>json:",omitempty"</code> (default: only <code>binding</code>/<code>validate:"required"</code> tags count)</td></tr>
-              <tr><td><code>--title</code></td><td>API title (default: auto-detected from your <code>go.mod</code> module name)</td></tr>
-              <tr><td><code>--version</code></td><td>API version string (default: <code>1.0.0</code>)</td></tr>
-              <tr><td><code>--base-path</code></td><td>Prefix prepended to every path</td></tr>
-              <tr><td><code>--description</code></td><td>API description shown in the generated spec</td></tr>
-              <tr><td><code>--dry-run</code></td><td>Show what would be generated, write nothing</td></tr>
-              <tr><td><code>--show-config</code></td><td>Print effective config and exit</td></tr>
-              <tr><td><code>--serve</code></td><td>Serve the Swagger UI (on the app's own detected port when found, else <code>8765</code>) and open it in your browser after generating (swagger only, default <code>true</code>); pass <code>--serve=false</code> to skip</td></tr>
-              <tr><td><code>--write-annotations</code></td><td>Write swag-style <code>// @...</code> comments above same-file handler functions</td></tr>
-              <tr><td><code>--skip-build-check</code></td><td>Skip the <code>go vet ./...</code> pre-flight check against the target project (see <a href="#build-check">Build check</a>)</td></tr>
-            </tbody>
-          </table>
-        </div>
-
-        <h3 id="flags-global">Global (all commands)</h3>
-        <div class="tbl-wrap">
-          <table>
-            <thead><tr><th>Flag</th><th>Description</th></tr></thead>
-            <tbody>
-              <tr><td><code>--config</code></td><td>Path to config file (default: <code>.specyl.yaml</code> in the current directory)</td></tr>
-              <tr><td><code>-v, --verbose</code></td><td>Show detected framework, endpoint count, matched middleware, etc.</td></tr>
-              <tr><td><code>-q, --quiet</code></td><td>Suppress progress output and skip the auto-opened browser preview (errors still print to stderr)</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>Full list: <code>specyl generate --help</code></p>
-      </div>
-
-      <hr class="section-rule">
-
-      <!-- Config -->
-      <div class="section" id="config">
-        <h2>Config file</h2>
-        <p>Create <code>.specyl.yaml</code> in your project root to set persistent defaults. Run <code>specyl init</code> to generate one interactively.</p>
-        <div class="code-block">
-          <pre><code><span class="c"># .specyl.yaml</span>
-type: swagger
-output: ./docs
-framework: ""       <span class="c"># leave blank to auto-detect from go.mod</span>
-title: My API
-version: 1.0.0</code></pre>
-          <button class="copy-btn">Copy</button>
-        </div>
-
-        <h3 id="config-precedence">Precedence</h3>
-        <p>Configuration is merged from lowest to highest precedence — flags always win:</p>
+      <section class="section" id="config">
+        <h2>Configuration</h2>
+        <p>Specyl reads settings from three places, later ones winning:</p>
         <ol>
-          <li><strong>Config file</strong> — <code>.specyl.yaml</code> in the current directory (or the path set by <code>--config</code>)</li>
-          <li><strong>Env vars</strong> — <code>SPECYL_&lt;KEY&gt;</code> (e.g. <code>SPECYL_TYPE</code>, <code>SPECYL_OUTPUT</code>)</li>
-          <li><strong>Flags</strong> — e.g. <code>--type swagger</code>, <code>-o ./docs</code></li>
+          <li><code>.specyl.yaml</code> in the current directory, or the file given with <code>--config</code></li>
+          <li>Environment variables named <code>SPECYL_&lt;KEY&gt;</code>, e.g. <code>SPECYL_TYPE=postman</code></li>
+          <li>Command-line flags</li>
         </ol>
+        <p><code>specyl generate --show-config</code> prints the merged result.</p>
 
-        <h3 id="config-mapping">Flag · env · config key mapping</h3>
+        <h3 id="config-file">The config file</h3>
+        <p><code>specyl init</code> writes a commented starter file, fills in the framework from <code>go.mod</code>, and won't overwrite an existing file. Commit it, since it never holds secrets.</p>
+        <div class="code-block">
+          <pre><code>type: swagger            <span class="c"># swagger | postman</span>
+output: ./docs
+framework: ""            <span class="c"># empty = detect from go.mod</span>
+title: ""                <span class="c"># empty = go.mod module name</span>
+version: "1.0.0"
+description: ""
+base_path: ""            <span class="c"># prefix added to every path</span>
+
+servers:
+  - url: http://localhost:8080
+    description: Development server
+
+exclude:                 <span class="c"># replaces the defaults</span>
+  - vendor
+  - node_modules
+  - .git
+  - test
+  - tests
+
+auth_middleware:         <span class="c"># optional, see Auth detection</span>
+  - requireSession</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+
+        <h3 id="config-keys">Keys</h3>
         <div class="tbl-wrap">
           <table>
-            <thead><tr><th>Flag</th><th>Env var</th><th>Config key</th><th>Default</th></tr></thead>
+            <thead><tr><th>Config key</th><th>Flag</th><th>Env var</th><th>Default</th></tr></thead>
             <tbody>
-              <tr><td><code>--output, -o</code></td><td><code>SPECYL_OUTPUT</code></td><td><code>output</code></td><td><code>./docs</code></td></tr>
-              <tr><td><code>--type, -t</code></td><td><code>SPECYL_TYPE</code></td><td><code>type</code></td><td>—</td></tr>
-              <tr><td><code>--framework, -f</code></td><td><code>SPECYL_FRAMEWORK</code></td><td><code>framework</code></td><td>auto-detect</td></tr>
-              <tr><td><code>--base-path</code></td><td><code>SPECYL_BASE_PATH</code></td><td><code>base_path</code></td><td><code>""</code></td></tr>
-              <tr><td><code>--title</code></td><td><code>SPECYL_TITLE</code></td><td><code>title</code></td><td>auto-detected from <code>go.mod</code>'s module name (falls back to <code>API Documentation</code>)</td></tr>
-              <tr><td><code>--version</code></td><td><code>SPECYL_VERSION</code></td><td><code>version</code></td><td><code>1.0.0</code></td></tr>
-              <tr><td><code>--description</code></td><td><code>SPECYL_DESCRIPTION</code></td><td><code>description</code></td><td><code>""</code></td></tr>
-              <tr><td><code>--exclude</code></td><td><code>SPECYL_EXCLUDE</code></td><td><code>exclude</code></td><td><code>vendor</code>, <code>node_modules</code>, <code>.git</code>, <code>test</code>, <code>tests</code></td></tr>
-              <tr><td><code>--no-interactive, -y</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
-              <tr><td><code>--verbose, -v</code></td><td><code>SPECYL_VERBOSE</code></td><td><code>verbose</code></td><td><code>false</code></td></tr>
-              <tr><td><code>--quiet, -q</code></td><td><code>SPECYL_QUIET</code></td><td><code>quiet</code></td><td><code>false</code></td></tr>
-              <tr><td><code>--dry-run</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
-              <tr><td><code>--show-config</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
-              <tr><td><code>--write-annotations</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
-              <tr><td><code>--skip-build-check</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
-              <tr><td><code>--required-by-default</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
-              <tr><td><code>--tags</code></td><td>—</td><td>—</td><td>none — keeps everything</td></tr>
-              <tr><td><code>--serve</code> <em>(swagger)</em></td><td>—</td><td>—</td><td><code>true</code></td></tr>
-              <tr><td><code>[path]</code> <em>(positional)</em></td><td>—</td><td>—</td><td><code>.</code></td></tr>
+              <tr><td><code>type</code></td><td><code>-t</code></td><td><code>SPECYL_TYPE</code></td><td>asked interactively</td></tr>
+              <tr><td><code>output</code></td><td><code>-o</code></td><td><code>SPECYL_OUTPUT</code></td><td><code>./docs</code></td></tr>
+              <tr><td><code>framework</code></td><td><code>-f</code></td><td><code>SPECYL_FRAMEWORK</code></td><td>from <code>go.mod</code></td></tr>
+              <tr><td><code>title</code></td><td><code>--title</code></td><td><code>SPECYL_TITLE</code></td><td>module name</td></tr>
+              <tr><td><code>version</code></td><td><code>--version</code></td><td><code>SPECYL_VERSION</code></td><td><code>1.0.0</code></td></tr>
+              <tr><td><code>description</code></td><td><code>--description</code></td><td><code>SPECYL_DESCRIPTION</code></td><td>empty</td></tr>
+              <tr><td><code>base_path</code></td><td><code>--base-path</code></td><td><code>SPECYL_BASE_PATH</code></td><td>empty</td></tr>
+              <tr><td><code>exclude</code></td><td><code>--exclude</code></td><td><code>SPECYL_EXCLUDE</code></td><td><code>vendor</code>, <code>node_modules</code>, <code>.git</code>, <code>test</code>, <code>tests</code></td></tr>
+              <tr><td><code>tags</code></td><td><code>--tags</code></td><td><code>SPECYL_TAGS</code></td><td>all</td></tr>
+              <tr><td><code>required_by_default</code></td><td><code>--required-by-default</code></td><td><code>SPECYL_REQUIRED_BY_DEFAULT</code></td><td><code>false</code></td></tr>
+              <tr><td><code>strict</code></td><td><code>--strict</code></td><td><code>SPECYL_STRICT</code></td><td><code>false</code></td></tr>
+              <tr><td><code>verbose</code> / <code>quiet</code></td><td><code>-v</code> / <code>-q</code></td><td><code>SPECYL_VERBOSE</code> / <code>SPECYL_QUIET</code></td><td><code>false</code></td></tr>
+              <tr><td><code>servers</code></td><td>none</td><td>none</td><td>none</td></tr>
+              <tr><td><code>auth_middleware</code></td><td>none</td><td>none</td><td>name heuristic</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Default <code>exclude</code> dirs are matched by exact directory name (basename), not substring.</p>
+        <p><strong>exclude</strong> matches whole directory names. Setting it replaces the default list, so to keep the defaults, list them too.</p>
+        <p><strong>tags</strong>: a plain name keeps only that tag, and <code>!name</code> drops it. For example, <code>--tags users,!internal</code>.</p>
+        <p><strong>required_by_default</strong>: normally a field is required only when it has a <code>required</code> binding or validate tag. With this set, every field without <code>omitempty</code> is required.</p>
 
-        <h3 id="config-auth-middleware">Auth middleware detection</h3>
-        <p>Config-file only (no flag/env equivalent). By default, a route group is marked authenticated (<code>security: [BearerAuth]</code> in the generated spec) when its middleware's name contains <code>auth</code> or <code>jwt</code> (case-insensitive), plus a small set of common exact names. Set <code>auth_middleware</code> in <code>.specyl.yaml</code> to override that heuristic entirely with an exact (case-insensitive) list of your own middleware names:</p>
+        <h3 id="config-interactive">Interactive mode</h3>
+        <p><code>specyl generate</code> with no flags asks for the format, framework, title, description, version, base path and output directory. For Swagger, it also asks whether to write swag annotations. Anything already in <code>.specyl.yaml</code> becomes the default answer. If <code>type</code> and <code>framework</code> are set there, Specyl doesn't ask for them. When stdin isn't a terminal, Specyl never prompts, and it fails with a clear message if <code>type</code> is missing.</p>
+
+        <p>Full reference: <a href="https://github.com/devenock/specyl/blob/main/docs/CONFIGURATION.md" target="_blank" rel="noopener">CONFIGURATION.md</a></p>
+      </section>
+
+      <section class="section" id="auth">
+        <h2>Auth detection</h2>
+
+        <h3 id="auth-which-routes">Which routes are protected</h3>
+        <p>Specyl marks a route as authenticated when middleware on its group or route matches either of these:</p>
+        <ul>
+          <li>the name contains <code>auth</code>, <code>jwt</code> or <code>apikey</code> (case-insensitive)</li>
+          <li>the name is a common one such as <code>AuthRequired</code> or <code>RequireAuth</code></li>
+        </ul>
+        <p>If that guesses wrong for your code, list the exact names yourself. The list replaces the heuristic completely:</p>
         <div class="code-block">
           <pre><code>auth_middleware:
   - requireSession
   - JWTAuth</code></pre>
-          <button class="copy-btn">Copy</button>
+          <button class="copy-btn" type="button">Copy</button>
         </div>
-        <p>Run with <code>-v</code> to see exactly what was matched, either way.</p>
+        <p><code>-v</code> prints which middleware matched.</p>
 
-        <h3 id="config-inspect">Inspect effective config</h3>
-        <div class="code-block">
-          <pre><code>specyl generate --show-config</code></pre>
-          <button class="copy-btn">Copy</button>
+        <h3 id="auth-which-scheme">Which scheme is documented</h3>
+        <p>The scheme comes from what the matched middleware's code does, not from its name. Specyl reads the middleware and the project functions it calls, two levels deep.</p>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>The middleware…</th><th>Documented as</th></tr></thead>
+            <tbody>
+              <tr><td>calls <code>r.BasicAuth()</code>, or is gin/echo/chi <code>BasicAuth</code></td><td>HTTP Basic</td></tr>
+              <tr><td>looks for <code>Bearer </code> in <code>Authorization</code></td><td>HTTP Bearer, with <code>bearerFormat: JWT</code> if it uses a JWT library</td></tr>
+              <tr><td>looks for another prefix, e.g. <code>Token </code></td><td>API key in <code>Authorization</code>, with the prefix noted</td></tr>
+              <tr><td>reads another header, e.g. <code>X-API-Key</code></td><td>API key in that header</td></tr>
+              <tr><td>reads a query parameter or cookie</td><td>API key in that query parameter or cookie</td></tr>
+              <tr><td>accepts several of these</td><td>one scheme each, listed as alternatives</td></tr>
+              <tr><td>lives outside the project</td><td>HTTP Bearer</td></tr>
+            </tbody>
+          </table>
         </div>
-        <p>Prints the merged values and exits without generating or prompting.</p>
-        <p>Full reference: <a href="../docs/CONFIGURATION.md" target="_blank" rel="noopener">CONFIGURATION.md</a></p>
-      </div>
 
-      <hr class="section-rule">
+        <h3 id="auth-oauth2">OAuth2</h3>
+        <p>Documented as Bearer, because a resource server only ever sees the access token. The authorization and token URLs that an OAuth2 scheme needs aren't in your code. Support for declaring them in <code>.specyl.yaml</code> is planned.</p>
+      </section>
 
-      <!-- Build check -->
-      <div class="section" id="build-check">
-        <h2>Build check</h2>
-        <p>Before analyzing, <code>generate</code> runs <code>go vet ./...</code> against the target project as a pre-flight check. It's purely advisory — a project that fails it still gets docs generated from whatever the AST parser can recover, but you get a warning up front that the result may be incomplete, rather than silently missing routes with no explanation:</p>
-        <div class="code-block">
-          <pre><code>⚠️  This project does not currently pass `go vet ./...` —
-   generated docs may be incomplete or incorrect.
-   Run with -v for details, or pass --skip-build-check to suppress this check.</code></pre>
-          <button class="copy-btn">Copy</button>
-        </div>
-        <p>Pass <code>--skip-build-check</code> to disable it (e.g. running against a branch mid-refactor in CI). It also skips itself automatically wherever the <code>go</code> toolchain isn't on <code>PATH</code> — including this project's own Docker runtime image, which ships as a slim <code>alpine</code> base with just the compiled binary and no Go toolchain.</p>
-      </div>
-
-      <hr class="section-rule">
-
-      <!-- Postman -->
-      <div class="section" id="postman">
-        <h2>Postman</h2>
-        <p><code>--type postman</code> generates <code>collection.json</code> with your endpoints organized into folders by tag, example request bodies pre-filled, and Bearer auth wired up. Specyl does not upload it anywhere or talk to the Postman API — that would need an API key, and holding Postman credentials just to skip a five-second drag-and-drop isn't worth the complexity. Import it yourself:</p>
-        <ol>
-          <li>Open Postman</li>
-          <li>Click <strong>Import</strong> (top-left of the sidebar)</li>
-          <li>Choose <strong>Upload Files</strong> and select <code>collection.json</code></li>
-        </ol>
-        <p>Or drag the file directly into the Postman sidebar.</p>
-        <div class="code-block">
-          <pre><code>specyl generate --no-interactive --type postman -o ./docs</code></pre>
-          <button class="copy-btn">Copy</button>
-        </div>
-      </div>
-
-      <hr class="section-rule">
-
-      <!-- Docker -->
-      <div class="section" id="docker">
+      <section class="section" id="docker">
         <h2>Docker</h2>
-        <p>No Go installation needed. Pull the published image:</p>
         <div class="code-block">
-          <pre><code>docker run --rm \
-  -v "$(pwd)":/workspace \
-  -w /workspace \
-  ghcr.io/devenock/specyl:latest generate --no-interactive --type swagger -o ./docs</code></pre>
-          <button class="copy-btn">Copy</button>
+          <pre><code>docker run --rm -v "$PWD":/workspace -w /workspace \
+  ghcr.io/devenock/specyl:latest generate -y --type swagger</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
         </div>
-        <p>Or build it yourself from source:</p>
-        <div class="code-block">
-          <pre><code>docker build -t specyl .
+        <p>The image runs as a non-root user. If the files it writes end up with the wrong owner, add <code>--user "$(id -u):$(id -g)"</code>. The image has no Go toolchain, so the <code>go vet</code> pre-flight check is skipped.</p>
+        <p>To build the image yourself, run <code>docker build -t specyl .</code> from the repository root.</p>
+      </section>
 
-docker run --rm \
-  -v "$(pwd)":/workspace \
-  -w /workspace \
-  specyl generate --no-interactive --type swagger -o ./docs</code></pre>
-          <button class="copy-btn">Copy</button>
+      <section class="section" id="flags">
+        <h2>Flags</h2>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Flag</th><th>Description</th></tr></thead>
+            <tbody>
+              <tr><td><code>-t, --type</code></td><td><code>swagger</code> or <code>postman</code></td></tr>
+              <tr><td><code>-o, --output</code></td><td>Output directory (default <code>./docs</code>)</td></tr>
+              <tr><td><code>-y, --no-interactive</code></td><td>Never prompt; use flags, env and config only</td></tr>
+              <tr><td><code>-f, --framework</code></td><td><code>gin</code>, <code>echo</code>, <code>fiber</code>, <code>gorilla</code> or <code>chi</code>, when auto-detection can't decide</td></tr>
+              <tr><td><code>--check</code></td><td>Write nothing; exit <code>3</code> if the files in <code>--output</code> are missing or out of date</td></tr>
+              <tr><td><code>--strict</code></td><td>Exit <code>3</code> if any endpoint's handler or success response couldn't be inferred</td></tr>
+              <tr><td><code>--dry-run</code></td><td>Print what would be generated, including coverage, without writing</td></tr>
+              <tr><td><code>--tags</code></td><td>Keep only these tags (<code>users</code>) or drop them (<code>!internal</code>), comma-separated</td></tr>
+              <tr><td><code>--exclude</code></td><td>Directory names to skip. Replaces the default list</td></tr>
+              <tr><td><code>--required-by-default</code></td><td>Treat every field without <code>omitempty</code> as required</td></tr>
+              <tr><td><code>--title</code>, <code>--version</code>, <code>--description</code>, <code>--base-path</code></td><td>Spec metadata</td></tr>
+              <tr><td><code>--serve</code></td><td>Preview the Swagger UI after generating (default <code>true</code>, terminals only)</td></tr>
+              <tr><td><code>--write-annotations</code></td><td>Also write swag-style <code>// @...</code> comments above each handler, if you want to move to swag. Prints the <code>@securityDefinitions</code> lines to add to your main package</td></tr>
+              <tr><td><code>--skip-build-check</code></td><td>Don't run <code>go vet ./...</code> first. The check only warns and never blocks generation</td></tr>
+              <tr><td><code>--show-config</code></td><td>Print the merged configuration and exit</td></tr>
+              <tr><td><code>--config</code></td><td>Config file path (default <code>.specyl.yaml</code>)</td></tr>
+              <tr><td><code>-v, --verbose</code></td><td>Show the framework, files, endpoints, matched auth middleware and <code>go vet</code> output</td></tr>
+              <tr><td><code>-q, --quiet</code></td><td>Only print errors</td></tr>
+            </tbody>
+          </table>
         </div>
-        <p>Replace <code>$(pwd)</code> with the path to your API project if you're not running from its root. The container runs as a non-root user — if generated files come out owned by a UID your host user can't write to, add <code>--user "$(id -u):$(id -g)"</code> to the <code>docker run</code> command.</p>
-      </div>
+      </section>
 
-      <hr class="section-rule">
-
-      <!-- CI -->
-      <div class="section" id="ci">
-        <h2>CI &amp; scripts</h2>
-        <p>Always pass <code>-y</code> and <code>--type</code> so the CLI never waits for input.</p>
-        <div class="code-block">
-          <pre><code><span class="c"># GitHub Actions example</span>
-- name: Generate API docs
-  run: |
-    go install github.com/devenock/specyl@latest
-    specyl generate -y --type swagger -o ./docs --title "My API"</code></pre>
-          <button class="copy-btn">Copy</button>
-        </div>
-        <p>Exit codes: <code>0</code> success · <code>1</code> validation error · <code>2</code> runtime error.</p>
-      </div>
-
-      <hr class="section-rule">
-
-      <!-- Security -->
-      <div class="section" id="security">
+      <section class="section" id="security">
         <h2>Security</h2>
-        <p>specyl only reads your project's source to extract routes and types via static AST parsing — it never executes your code. A few specific hardening notes, since this runs against real codebases:</p>
+        <p>Specyl parses your source but never builds or runs it, apart from the optional <code>go vet</code> check.</p>
         <ul>
-          <li><strong>Confined file access</strong> — every file read is scoped to your project directory via Go's <code>os.Root</code>, so a symlink (accidental or crafted) pointing outside the project tree is never followed, even if it's swapped in mid-scan.</li>
-          <li><strong>Output stays put</strong> — the output directory is validated to stay within your working directory unless you pass <code>--output</code>/<code>-o</code> explicitly yourself, so a <code>.specyl.yaml</code> from a repo you don't control can't silently redirect where files get written.</li>
-          <li><strong>Local-only preview</strong> — the Swagger UI preview server binds to <code>127.0.0.1</code>, never your network, and generated docs are fully offline (no CDN dependency).</li>
-          <li><strong>No credentials, ever</strong> — Specyl never talks to any external API (Postman included); it only reads your project and writes files locally, so there's no credential-handling surface at all.</li>
+          <li><strong>File access stays in the project.</strong> All reads and writes go through Go's <code>os.Root</code>, so symlinks and <code>..</code> paths can't reach outside the directory.</li>
+          <li><strong>Config can't redirect output.</strong> If <code>output</code> comes from a config file or environment variable and points outside the current directory, Specyl refuses to write there. A path you type with <code>-o</code> is trusted.</li>
+          <li><strong>The preview is local.</strong> It binds to <code>127.0.0.1</code>, rejects requests with a non-loopback <code>Host</code> header, and the Swagger UI loads nothing from a CDN.</li>
+          <li><strong>Nothing leaves your machine.</strong> Specyl talks to no external service and holds no credentials.</li>
         </ul>
-        <p>Found a security issue? See <a href="https://github.com/devenock/specyl/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a> for how to report it.</p>
-      </div>
+        <p>To report a vulnerability, see <a href="https://github.com/devenock/specyl/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
+      </section>
 
-      <hr class="section-rule">
-
-      <!-- Troubleshooting -->
-      <div class="section" id="troubleshooting">
+      <section class="section" id="troubleshooting">
         <h2>Troubleshooting</h2>
+        <p>Most problems are easier to see with <code>-v</code>.</p>
 
-        <h3 id="ts-not-found">Command not found after go install</h3>
-        <p>Go's bin directory is not on your <code>PATH</code>. Add it and reload your shell:</p>
-        <div class="code-block">
-          <pre><code>export PATH="$PATH:$(go env GOPATH)/bin"
-source ~/.zshrc   <span class="c"># or ~/.bashrc</span></code></pre>
-          <button class="copy-btn">Copy</button>
-        </div>
+        <h3 id="ts-not-found">specyl: command not found</h3>
+        <p>Add <code>$(go env GOPATH)/bin</code> to your <code>PATH</code> (see <a href="#install">Install</a>).</p>
 
         <h3 id="ts-no-endpoints">No endpoints found</h3>
-        <p>Usually one of:</p>
         <ul>
-          <li>The framework wasn't auto-detected — pass <code>--framework</code> explicitly (e.g. <code>--framework gin</code>).</li>
-          <li>Routes are registered in a file inside an excluded directory (<code>vendor</code>, <code>test</code>, <code>tests</code>, etc.) — check <code>--exclude</code> and the defaults.</li>
-          <li>Routes are registered through an indirection the analyzer doesn't follow (a wrapper function several layers removed from the route-registration call).</li>
-          <li>Run with <code>-v</code> to see exactly what the analyzer read and which framework it picked.</li>
+          <li>Run from the folder with <code>go.mod</code>, or pass the project path.</li>
+          <li>If the framework wasn't detected, pass <code>--framework</code>.</li>
+          <li>Routes in <code>vendor</code>, <code>test</code> or <code>tests</code> are skipped by default, and a custom <code>exclude</code> list replaces the defaults.</li>
+          <li>If routes are registered in a way Specyl can't follow, please <a href="https://github.com/devenock/specyl/issues" target="_blank" rel="noopener">open an issue</a>.</li>
         </ul>
 
-        <h3 id="ts-multi-framework">"Multiple frameworks detected in go.mod"</h3>
-        <p>Your <code>go.mod</code> imports more than one supported framework (e.g. migrating from Gin to Echo). Pass <code>--framework</code> explicitly to disambiguate.</p>
+        <h3 id="ts-multi-framework">Multiple frameworks detected in go.mod</h3>
+        <p>Specyl won't guess between two routers. Pass <code>--framework</code> or set <code>framework:</code> in the config file. Dependencies marked <code>// indirect</code> don't count.</p>
 
-        <h3 id="ts-vet-fail">"This project does not currently pass go vet ./..."</h3>
-        <p>Advisory only — docs are still generated from whatever the AST parser can recover. Run with <code>-v</code> for details on what failed, or pass <code>--skip-build-check</code> to suppress the warning (see <a href="#build-check">Build check</a>).</p>
+        <h3 id="ts-not-inferred">Response shape could not be inferred</h3>
+        <p>Specyl couldn't trace the handler's success response. Usually this is because the response is written through an interface or function value, uses a type from another module, or is streamed. The endpoint is listed in the coverage report, and <code>--strict</code> fails on it.</p>
 
-        <h3 id="ts-parse-fail">"N file(s) could not be parsed"</h3>
-        <p>One or more <code>.go</code> files have a syntax error the Go parser can't recover from. Endpoints and types in that file are skipped; everything else still generates. Run with <code>-v</code> to see which files failed and why.</p>
+        <h3 id="ts-auth">Wrong or missing auth on a route</h3>
+        <p><code>-v</code> lists the middleware that matched. Set <a href="#auth"><code>auth_middleware</code></a> if the name heuristic is wrong. Middleware from a third-party package can't be read, so it's documented as Bearer.</p>
 
-        <h3 id="ts-invalid-config">Invalid configuration</h3>
-        <p>Two specific error strings to watch for: an unrecognized <code>type</code> value (only <code>swagger</code> and <code>postman</code> are valid), or an output path that resolves outside your project directory when it wasn't explicitly passed via <code>--output</code>/<code>-o</code> (a deliberate safety check — see <a href="#security">Security</a>).</p>
+        <h3 id="ts-vet">Does not currently pass go vet</h3>
+        <p>This is only a warning, and docs are still generated. Use <code>-v</code> to see the vet output, or <code>--skip-build-check</code> to skip the check.</p>
 
-        <h3 id="ts-config-not-read">Config file not being read</h3>
-        <p>Ensure <code>.specyl.yaml</code> is in the directory you're running from, not a subdirectory (or point <code>--config</code> at it explicitly). Inspect the merged result with <code>specyl generate --show-config</code>.</p>
+        <h3 id="ts-parse">N file(s) could not be parsed</h3>
+        <p>Those files have syntax errors, so anything declared in them is missing. <code>-v</code> lists them.</p>
 
-        <h3 id="ts-prompts-in-ci">Prompts appearing in CI</h3>
-        <p>Always pass <code>-y</code> (<code>--no-interactive</code>) and <code>--type</code>. Without these the CLI waits for interactive input. Exit codes in non-interactive mode: <code>0</code> success · <code>1</code> validation error · <code>2</code> runtime error.</p>
+        <h3 id="ts-config">Config file ignored</h3>
+        <p>It has to be in the directory you run from, or passed with <code>--config</code>. Keys use underscores (<code>base_path</code>). Check what was loaded with <code>--show-config</code>.</p>
 
-        <h3 id="ts-quiet-verbose">Quiet and verbose modes</h3>
-        <p><code>-q</code>/<code>--quiet</code> suppresses progress output and skips the auto-opened browser preview; errors still print to stderr. <code>-v</code>/<code>--verbose</code> shows the detected framework, endpoint count, matched auth middleware, and per-file parse results.</p>
+        <h3 id="ts-check">--check fails right after generating</h3>
+        <p>Run <code>--check</code> with the same output, type, title, base path, tags and config file you generated with.</p>
 
-        <p>Full guide: <a href="../docs/TROUBLESHOOTING.md" target="_blank" rel="noopener">TROUBLESHOOTING.md</a></p>
-      </div>
+        <h3 id="ts-output">Output directory resolves outside the current directory</h3>
+        <p>This is the <a href="#security">output guard</a>. Pass the path with <code>-o</code> if you meant it.</p>
 
-      <!-- Pager -->
-      <nav class="pager" aria-label="Page navigation">
+        <p>Full guide: <a href="https://github.com/devenock/specyl/blob/main/docs/TROUBLESHOOTING.md" target="_blank" rel="noopener">TROUBLESHOOTING.md</a></p>
+      </section>
+
+      <nav class="pager" aria-label="Previous and next page">
         <a class="pager-link pager-prev" id="pagerPrev" href="#">
           <span class="pager-dir">&larr; Previous</span>
           <span class="pager-title"></span>
@@ -880,155 +851,141 @@ source ~/.zshrc   <span class="c"># or ~/.bashrc</span></code></pre>
   </div>
 
   <script>
-    // ── Theme ──────────────────────────────────────────────────
     const root = document.documentElement;
-    const btn  = document.getElementById('themeBtn');
-
-    function applyTheme(t) {
-      root.setAttribute('data-theme', t);
-      btn.textContent = t === 'dark' ? '☀' : '🌙';
-      try { localStorage.setItem('specylTheme', t); } catch {}
+    const themeBtn = document.getElementById('themeBtn');
+    function showThemeIcon() {
+      themeBtn.textContent = root.dataset.theme === 'light' ? '🌙' : '☀';
     }
-
-    (function () {
-      let saved;
-      try { saved = localStorage.getItem('specylTheme'); } catch {}
-      applyTheme(saved || 'dark');
-    })();
-
-    btn.addEventListener('click', () => {
-      applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    showThemeIcon();
+    themeBtn.addEventListener('click', () => {
+      root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+      try { localStorage.setItem('specylTheme', root.dataset.theme); } catch {}
+      showThemeIcon();
     });
 
-    // ── Copy buttons ───────────────────────────────────────────
+    // navigator.clipboard only exists in secure contexts, so pages opened
+    // from file:// or plain http fall back to a hidden textarea.
+    function copyText(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(text);
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+    }
+
     function makeCopy(button, getText) {
       button.addEventListener('click', () => {
-        navigator.clipboard.writeText(getText()).then(() => {
-          const orig = button.textContent;
-          button.textContent = 'Copied!';
+        copyText(getText()).then(() => {
+          button.textContent = 'Copied';
           button.classList.add('copied');
-          setTimeout(() => { button.textContent = orig; button.classList.remove('copied'); }, 1800);
-        });
+          setTimeout(() => { button.textContent = 'Copy'; button.classList.remove('copied'); }, 1600);
+        }).catch(() => { button.textContent = 'Press Ctrl+C'; });
       });
     }
 
-    document.querySelectorAll('.copy-btn').forEach(btn => {
-      makeCopy(btn, () => btn.closest('.code-block').querySelector('code').innerText);
+    // Copy the command only, without the trailing "# ..." annotations.
+    document.querySelectorAll('.copy-btn').forEach(b => {
+      makeCopy(b, () => {
+        const code = b.closest('.code-block').querySelector('code').cloneNode(true);
+        code.querySelectorAll('.c').forEach(c => c.remove());
+        return code.textContent.replace(/[ \t]+$/gm, '');
+      });
     });
+    makeCopy(document.querySelector('.hero-copy'), () => document.querySelector('.hero-install code').textContent);
 
-    makeCopy(document.querySelector('.hero-copy'), () => {
-      return document.querySelector('.hero-install code').innerText;
-    });
+    const sidebar = document.getElementById('sidebar');
+    const menuBtn = document.getElementById('menuBtn');
+    function setMenu(open) {
+      sidebar.classList.toggle('open', open);
+      menuBtn.setAttribute('aria-expanded', String(open));
+    }
+    menuBtn.addEventListener('click', () => setMenu(!sidebar.classList.contains('open')));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
 
-    // ── Pagination ───────────────────────────────────────────────
-    // One section visible at a time, navigated via the sidebar or the
-    // Previous/Next pager — page order/labels come straight from the
-    // sidebar links, so adding a section there is all that's needed.
+    // One section is shown at a time. The sidebar links define the page
+    // order, so adding a section there is all the pager needs.
     const pages = Array.from(document.querySelectorAll('.nav-link')).map(a => ({
       id: a.getAttribute('href').slice(1),
       label: a.textContent.trim(),
       link: a,
     }));
-    const hero      = document.querySelector('.hero');
+    const hero = document.querySelector('.hero');
     const pagerPrev = document.getElementById('pagerPrev');
     const pagerNext = document.getElementById('pagerNext');
-    const tocEl     = document.getElementById('toc');
+    const tocEl = document.getElementById('toc');
 
-    // ── On-this-page TOC ───────────────────────────────────────
-    // Rebuilt from the active section's <h3> headings each time the
-    // page switches — sections with no subsections just leave the
-    // rail empty, which collapses it entirely (see .toc.empty).
-    function renderToc(sectionEl) {
-      const headings = sectionEl ? Array.from(sectionEl.querySelectorAll('h3')) : [];
+    function renderToc(section) {
+      const headings = section ? Array.from(section.querySelectorAll('h3[id]')) : [];
+      tocEl.classList.toggle('empty', headings.length === 0);
       if (headings.length === 0) {
-        tocEl.innerHTML = '';
-        tocEl.classList.add('empty');
+        tocEl.replaceChildren();
         return;
       }
-      tocEl.classList.remove('empty');
       const label = document.createElement('span');
       label.className = 'toc-label';
       label.textContent = 'On this page';
       tocEl.replaceChildren(label);
-      headings.forEach(h => {
+      for (const h of headings) {
         const link = document.createElement('a');
         link.className = 'toc-link';
         link.href = '#' + h.id;
         link.textContent = h.textContent;
         link.addEventListener('click', e => {
           e.preventDefault();
-          h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          history.replaceState(null, '', '#' + h.id);
+          h.scrollIntoView({ block: 'start' });
         });
         tocEl.appendChild(link);
-      });
+      }
+    }
+
+    function setPager(el, page) {
+      el.hidden = !page;
+      if (!page) return;
+      el.href = '#' + page.id;
+      el.querySelector('.pager-title').textContent = page.label;
     }
 
     function showPage(id) {
-      let index = pages.findIndex(p => p.id === id);
-      if (index === -1) index = 0;
-
-      let activeSection = null;
+      const index = Math.max(0, pages.findIndex(p => p.id === id));
       pages.forEach((p, i) => {
         const section = document.getElementById(p.id);
-        if (section) section.style.display = i === index ? '' : 'none';
-        if (i === index) activeSection = section;
+        if (section) section.hidden = i !== index;
         p.link.classList.toggle('active', i === index);
+        if (i === index) p.link.setAttribute('aria-current', 'page');
+        else p.link.removeAttribute('aria-current');
       });
-      if (hero) hero.style.display = index === 0 ? '' : 'none';
-      renderToc(activeSection);
-
-      const prev = pages[index - 1];
-      const next = pages[index + 1];
-      pagerPrev.style.visibility = prev ? 'visible' : 'hidden';
-      pagerNext.style.visibility = next ? 'visible' : 'hidden';
-      if (prev) {
-        pagerPrev.href = '#' + prev.id;
-        pagerPrev.querySelector('.pager-title').textContent = prev.label;
-      }
-      if (next) {
-        pagerNext.href = '#' + next.id;
-        pagerNext.querySelector('.pager-title').textContent = next.label;
-      }
-
-      window.scrollTo(0, 0);
+      if (hero) hero.hidden = index !== 0;
+      renderToc(document.getElementById(pages[index].id));
+      setPager(pagerPrev, pages[index - 1]);
+      setPager(pagerNext, pages[index + 1]);
+      document.title = index === 0 ? 'Specyl docs' : pages[index].label + ' · Specyl docs';
     }
 
-    function navigateTo(id) {
-      history.pushState(null, '', '#' + id);
-      showPage(id);
-    }
-
-    pages.forEach(p => {
-      p.link.addEventListener('click', e => {
-        e.preventDefault();
-        navigateTo(p.id);
+    // A link may point at a subsection (#ts-no-endpoints); show the page
+    // that contains it, then scroll to it.
+    function showForHash() {
+      const hash = decodeURIComponent(location.hash.slice(1));
+      const target = hash ? document.getElementById(hash) : null;
+      const section = target ? target.closest('.section') : null;
+      showPage(section ? section.id : pages[0].id);
+      requestAnimationFrame(() => {
+        if (target && target !== section) target.scrollIntoView();
+        else window.scrollTo(0, 0);
       });
-    });
-    pagerPrev.addEventListener('click', e => { e.preventDefault(); navigateTo(pagerPrev.href.split('#')[1]); });
-    pagerNext.addEventListener('click', e => { e.preventDefault(); navigateTo(pagerNext.href.split('#')[1]); });
-
-    // A shared/bookmarked link may point at a subsection <h3> id rather
-    // than a page id (e.g. #ts-no-endpoints) - resolve it to the page
-    // that contains it so it doesn't just fall back to the first page.
-    function resolveInitialHash() {
-      const hash = location.hash.slice(1);
-      if (!hash) return { pageId: pages[0].id, target: null };
-      if (pages.some(p => p.id === hash)) return { pageId: hash, target: null };
-      const el = document.getElementById(hash);
-      const section = el ? el.closest('.section') : null;
-      if (section) return { pageId: section.id, target: el };
-      return { pageId: pages[0].id, target: null };
     }
 
-    function showForCurrentHash() {
-      const resolved = resolveInitialHash();
-      showPage(resolved.pageId);
-      if (resolved.target) resolved.target.scrollIntoView();
-    }
-
-    window.addEventListener('popstate', showForCurrentHash);
-
-    showForCurrentHash();
+    // In-page links are handled by the browser; reacting to hashchange
+    // covers the sidebar, the pager and links inside the content alike.
+    window.addEventListener('hashchange', () => { setMenu(false); showForHash(); });
+    showForHash();
   </script>
 
 </body>

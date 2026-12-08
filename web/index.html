@@ -4,7 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Specyl — API Docs Generator for Go</title>
-  <meta name="description" content="Scan your Go API and generate Swagger/OpenAPI or a Postman Collection. No annotations. No code changes.">
+  <meta name="description" content="Generate an OpenAPI spec or a Postman collection from your Go API's source code. No annotations.">
+  <script>
+    try {
+      const saved = localStorage.getItem('specylTheme');
+      const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
+      document.documentElement.dataset.theme = saved || (prefersLight ? 'light' : 'dark');
+    } catch {}
+  </script>
   <style>
     /* ── Tokens ─────────────────────────────────────────── */
     :root {
@@ -101,7 +108,6 @@
       overflow: hidden;
     }
 
-    /* Grid texture */
     .hero::before {
       content: '';
       position: absolute;
@@ -116,7 +122,6 @@
       pointer-events: none;
     }
 
-    /* Glow behind terminal */
     .hero::after {
       content: '';
       position: absolute;
@@ -237,8 +242,8 @@
       font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
       font-size: 0.8125rem;
       line-height: 1.85;
-      height: 238px;
-      overflow: hidden;
+      min-height: 270px;
+      overflow-wrap: anywhere;
     }
     .t-row { display: block; }
     .t-ps  { color: var(--green); }
@@ -487,21 +492,19 @@
 </head>
 <body>
 
-  <!-- Nav -->
   <header class="nav">
     <a href="index.html" class="nav-brand">Specyl</a>
     <div class="nav-right">
       <a href="docs.html">Docs</a>
       <a href="https://github.com/devenock/specyl" target="_blank" rel="noopener">GitHub</a>
-      <button class="nav-theme" id="themeBtn" aria-label="Toggle theme">☀</button>
+      <button class="nav-theme" id="themeBtn" type="button" aria-label="Switch colour theme">☀</button>
     </div>
   </header>
 
-  <!-- Hero -->
   <section class="hero">
     <span class="hero-eyebrow">Open source · Go · MIT</span>
     <h1 class="hero-title">Specyl</h1>
-    <p class="hero-sub">Generate Swagger/OpenAPI or a Postman Collection from your Go API. No annotations. No code changes. One command.</p>
+    <p class="hero-sub">Get an OpenAPI spec or a Postman collection from your Go API, built from the routes, handlers and types already in your code. No annotations to write or keep up to date.</p>
     <div class="hero-actions">
       <a href="docs.html" class="btn-fill">Get started</a>
       <a href="https://github.com/devenock/specyl" target="_blank" rel="noopener" class="btn-outline">View on GitHub</a>
@@ -524,41 +527,39 @@
     </div>
   </section>
 
-  <!-- Steps -->
   <section class="section steps-section">
     <p class="eyebrow">How it works</p>
-    <h2 class="section-title">From zero to documented API in three steps</h2>
+    <h2 class="section-title">Install, run, open</h2>
     <div class="steps-grid">
       <div class="step">
         <div class="step-num">01 &mdash; Install</div>
-        <div class="step-name">One command, any machine</div>
-        <p class="step-desc">Install globally. Works from any Go project root — no per-project setup required.</p>
+        <div class="step-name">Go 1.26.11 or later</div>
+        <p class="step-desc">Or grab a prebuilt binary or the Docker image. Nothing to add to your project.</p>
         <div class="step-snippet">go install github.com/devenock/specyl@latest</div>
       </div>
       <div class="step">
         <div class="step-num">02 &mdash; Generate</div>
-        <div class="step-name">Point and run</div>
-        <p class="step-desc">Run from your project root. The tool reads your existing routes and handler comments.</p>
-        <div class="step-snippet">specyl generate --type swagger</div>
+        <div class="step-name">From the folder with go.mod</div>
+        <p class="step-desc">Specyl finds your routes, follows them to their handlers and works out parameters, bodies, responses and auth.</p>
+        <div class="step-snippet">specyl generate -y --type swagger</div>
       </div>
       <div class="step">
         <div class="step-num">03 &mdash; Open</div>
         <div class="step-name">Browse or import</div>
-        <p class="step-desc">Open the Swagger UI in any browser, or drag the Postman collection straight into Postman.</p>
+        <p class="step-desc">Swagger UI opens in your browser and works offline. A Postman collection imports with one click.</p>
         <div class="step-snippet">open ./docs/index.html</div>
       </div>
     </div>
   </section>
 
-  <!-- Output formats -->
   <section class="section outputs-section">
     <p class="eyebrow">Output</p>
-    <h2 class="section-title">Two formats. Zero boilerplate.</h2>
+    <h2 class="section-title">OpenAPI or Postman</h2>
     <div class="cards">
       <div class="card">
-        <div class="card-tag">Swagger / OpenAPI 3.0</div>
-        <div class="card-name">Interactive API Explorer</div>
-        <p class="card-desc">A self-contained Swagger UI you can open in any browser, serve locally, or deploy alongside your service. Machine-readable JSON and YAML included.</p>
+        <div class="card-tag">OpenAPI 3.0</div>
+        <div class="card-name">Spec and Swagger UI</div>
+        <p class="card-desc">Shared schemas with <code>$ref</code>s, every status code a handler can return, response headers, file uploads and the auth scheme your middleware actually checks. The Swagger UI is bundled, so it works without a network connection.</p>
         <div class="card-files">
           <span class="card-file"><span class="card-file-dot"></span>openapi.json</span>
           <span class="card-file"><span class="card-file-dot"></span>openapi.yaml</span>
@@ -567,18 +568,37 @@
       </div>
       <div class="card">
         <div class="card-tag">Postman Collection v2.1</div>
-        <div class="card-name">Ready to Test</div>
-        <p class="card-desc">Endpoints organised into folders by tag. Example request bodies pre-filled. Bearer auth wired up. Drag the generated file straight into Postman to import.</p>
+        <div class="card-name">Ready to send requests</div>
+        <p class="card-desc">A folder per tag, example request bodies, saved example responses, and Bearer, Basic or API-key auth already set up.</p>
         <div class="card-files">
           <span class="card-file"><span class="card-file-dot"></span>collection.json</span>
-          <span class="card-file"><span class="card-file-dot"></span>folders per route group</span>
-          <span class="card-file"><span class="card-file-dot"></span>bearer auth + request examples</span>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Frameworks -->
+  <section class="section steps-section">
+    <p class="eyebrow">In CI</p>
+    <h2 class="section-title">Docs that can't fall behind</h2>
+    <div class="steps-grid">
+      <div class="step">
+        <div class="step-num">--check</div>
+        <div class="step-name">Fails on stale docs</div>
+        <p class="step-desc">Renders the docs in memory and exits with code 3 if the committed files differ. A pull request that adds an endpoint without regenerating can't merge.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">--strict</div>
+        <div class="step-name">Fails on guesses</div>
+        <p class="step-desc">Anything Specyl can't infer is flagged in the spec and in the coverage report, never filled in. <code>--strict</code> turns those gaps into a failing build.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">Read-only</div>
+        <div class="step-name">Safe on any repo</div>
+        <p class="step-desc">It parses your source but never runs it. File access stays inside the project, and nothing is sent anywhere.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="section fw-section">
     <p class="eyebrow">Framework support</p>
     <div class="fw-row">
@@ -588,13 +608,12 @@
       <span class="fw"><img class="fw-icon" src="icons/gorilla.png" alt="" width="52" height="52">Gorilla&nbsp;Mux</span>
       <span class="fw"><img class="fw-icon" src="icons/chi.svg" alt="" width="52" height="52">Chi</span>
     </div>
-    <p class="fw-note">Auto-detected from <code>go.mod</code> — or override with <code>--framework</code>.</p>
+    <p class="fw-note">Detected from <code>go.mod</code>. Plain <code>net/http</code>, including Go 1.22 method patterns, works too.</p>
   </section>
 
-  <!-- CTA -->
   <section class="section cta-section">
-    <h2 class="cta-title">Start generating docs now</h2>
-    <p class="cta-sub">Requires Go 1.24+. Install takes under ten seconds.</p>
+    <h2 class="cta-title">Try it on your API</h2>
+    <p class="cta-sub">Go 1.26.11 or later. MIT licensed.</p>
     <div class="cta-install">
       <span class="cta-ps">$</span>
       <code>go install github.com/devenock/specyl@latest</code>
@@ -605,7 +624,6 @@
     </div>
   </section>
 
-  <!-- Footer -->
   <footer class="footer">
     <span class="footer-brand">Specyl</span>
     <div class="footer-links">
@@ -616,80 +634,81 @@
   </footer>
 
   <script>
-    // ── Theme ──────────────────────────────────────────────
     const root = document.documentElement;
     const themeBtn = document.getElementById('themeBtn');
-    function applyTheme(t) {
-      root.setAttribute('data-theme', t);
-      themeBtn.textContent = t === 'dark' ? '☀' : '🌙';
-      try { localStorage.setItem('specylTheme', t); } catch {}
+    function showThemeIcon() {
+      themeBtn.textContent = root.dataset.theme === 'light' ? '🌙' : '☀';
     }
-    (function () {
-      let saved; try { saved = localStorage.getItem('specylTheme'); } catch {}
-      applyTheme(saved || 'dark');
-    })();
+    showThemeIcon();
     themeBtn.addEventListener('click', () => {
-      applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+      try { localStorage.setItem('specylTheme', root.dataset.theme); } catch {}
+      showThemeIcon();
     });
 
-    // ── Terminal animation ─────────────────────────────────
-    const cmdEl    = document.getElementById('termCmd');
+    const cmdEl = document.getElementById('termCmd');
     const cursorEl = document.getElementById('termCursor');
-    const outEl    = document.getElementById('termOut');
+    const outEl = document.getElementById('termOut');
 
-    const COMMAND = 'specyl generate';
+    const COMMAND = 'specyl generate -y --type swagger';
     const LINES = [
-      { t: '📊 Analyzing codebase...',                   c: 't-out'  },
-      { t: '📝 Generating swagger documentation...',     c: 't-out'  },
-      { t: '   📄 OpenAPI YAML:  ./docs/openapi.yaml',  c: 't-path' },
-      { t: '   📄 OpenAPI JSON:  ./docs/openapi.json',  c: 't-path' },
-      { t: '   🌐 Swagger UI:    ./docs/index.html',    c: 't-path' },
-      { t: '✅ Done. Generated at: ./docs',              c: 't-ok'   },
+      { t: '📊 Analyzing codebase...', c: 't-out' },
+      { t: '📝 Generating swagger documentation...', c: 't-out' },
+      { t: '   📄 OpenAPI YAML: docs/openapi.yaml', c: 't-path' },
+      { t: '   📄 OpenAPI JSON: docs/openapi.json', c: 't-path' },
+      { t: '   🌐 Swagger UI: docs/index.html', c: 't-path' },
+      { t: '✅ Documentation generated successfully at: docs', c: 't-ok' },
+      { t: '📋 Coverage: 26/26 endpoints fully inferred', c: 't-ok' },
     ];
+
+    function printLine(line) {
+      const row = document.createElement('span');
+      row.className = `t-row ${line.c}`;
+      row.textContent = line.t;
+      outEl.append(row, '\n');
+    }
+
+    function printPrompt() {
+      const row = document.createElement('span');
+      row.className = 't-row';
+      row.innerHTML = '<span class="t-ps">$&nbsp;</span><span class="cursor blink"></span>';
+      outEl.append(row);
+    }
 
     const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-    async function runTerminal() {
-      while (true) {
-        // Reset
+    async function animateTerminal() {
+      for (;;) {
         cmdEl.textContent = '';
-        outEl.innerHTML   = '';
+        outEl.replaceChildren();
         cursorEl.style.display = 'inline-block';
         cursorEl.classList.add('blink');
-
         await sleep(900);
 
-        // Type command
         for (const ch of COMMAND) {
           cmdEl.textContent += ch;
-          await sleep(52 + Math.random() * 28);
+          await sleep(45 + Math.random() * 25);
         }
-
         await sleep(320);
-        cursorEl.classList.remove('blink');
         cursorEl.style.display = 'none';
 
-        // Print output lines
         for (const line of LINES) {
           await sleep(165);
-          const row = document.createElement('span');
-          row.className = `t-row ${line.c}`;
-          row.textContent = line.t;
-          outEl.appendChild(row);
-          outEl.appendChild(document.createTextNode('\n'));
+          printLine(line);
         }
-
-        // Show cursor at end
-        const endRow = document.createElement('span');
-        endRow.className = 't-row';
-        endRow.innerHTML = '<span class="t-ps">$&nbsp;</span><span class="cursor blink"></span>';
-        outEl.appendChild(endRow);
-
+        printPrompt();
         await sleep(4500);
       }
     }
 
-    runTerminal();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cmdEl.textContent = COMMAND;
+      cursorEl.style.display = 'none';
+      LINES.forEach(printLine);
+      printPrompt();
+    } else {
+      animateTerminal();
+    }
   </script>
 
 </body>

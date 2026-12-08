@@ -5,8 +5,11 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/devenock/specyl/pkg/models"
@@ -107,36 +110,92 @@ func buildSwagBlock(ep models.Endpoint, all []models.Endpoint, basePath, handler
 		}
 		lines = append(lines, "// @Tags "+strings.Join(escapedTags, ","))
 	}
-	lines = append(lines, "// @Accept json")
-	lines = append(lines, "// @Produce json")
+	qualify := func(name string) string {
+		return qualifyTypeName(name, handlerPkg, handlerImports, typePackageName)
+	}
+
+	var accepts []string
+	if ep.RequestBody != nil {
+		accepts = mediaKeys(ep.RequestBody.Content)
+	}
+	if len(accepts) == 0 {
+		accepts = []string{"application/json"}
+	}
+	produces := map[string]bool{}
+	for _, r := range ep.Responses {
+		for m := range r.Content {
+			produces[m] = true
+		}
+	}
+	if len(produces) == 0 {
+		produces["application/json"] = true
+	}
+	lines = append(lines, "// @Accept "+swagMimes(accepts))
+	lines = append(lines, "// @Produce "+swagMimes(sortedSet(produces)))
 
 	for _, p := range ep.Parameters {
 		in := p.In
 		if in == "" {
 			in = "path"
 		}
-
-		desc := p.Description
-		if desc == "" {
-			desc = p.Name
+		if in == "cookie" {
+			continue // swag (Swagger 2.0) has no cookie parameters
 		}
-		lines = append(lines, fmt.Sprintf("// @Param %s %s string %t %q", escapeSwagLine(p.Name), in, p.Required, desc))
+		lines = append(lines, paramLine(p.Name, in, swagParamType(p.Schema), p.Required || in == "path", p.Description))
 	}
 	if ep.RequestBody != nil {
-		typeName := qualifyTypeName(ep.RequestTypeName, handlerPkg, handlerImports, typePackageName)
-		if typeName == "" {
-			typeName = "object"
+		media := ""
+		if ms := mediaKeys(ep.RequestBody.Content); len(ms) > 0 {
+			media = ms[0]
 		}
-		lines = append(lines, fmt.Sprintf("// @Param request body %s true \"Request body\"", typeName))
+		c := ep.RequestBody.Content[media]
+		if media == "multipart/form-data" || media == "application/x-www-form-urlencoded" {
+			required := map[string]bool{}
+			for _, r := range c.Schema.Required {
+				required[r] = true
+			}
+			for _, name := range sortedKeys(c.Schema.Properties) {
+				lines = append(lines, paramLine(name, "formData", swagParamType(c.Schema.Properties[name]), required[name], ""))
+			}
+		} else {
+			typeName := componentName(c.Schema)
+			if typeName == "" {
+				typeName = ep.RequestTypeName
+			}
+			typeName = qualify(typeName)
+			if typeName == "" {
+				typeName = "object"
+			}
+			lines = append(lines, fmt.Sprintf("// @Param request body %s true \"Request body\"", typeName))
+		}
 	}
 
-	respType := qualifyTypeName(ep.ResponseTypeName, handlerPkg, handlerImports, typePackageName)
-	if respType == "" {
-		respType = "object"
+	codes := make([]int, 0, len(ep.Responses))
+	for code := range ep.Responses {
+		codes = append(codes, code)
 	}
-	lines = append(lines, fmt.Sprintf("// @Success 200 {object} %s \"Success\"", respType))
-	if len(ep.Security) > 0 {
-		lines = append(lines, "// @Security BearerAuth")
+	sort.Ints(codes)
+	for _, code := range codes {
+		keyword := "@Failure"
+		if code >= 200 && code < 300 {
+			keyword = "@Success"
+		}
+		resp := ep.Responses[code]
+		desc := strconv.Quote(http.StatusText(code))
+		if ms := mediaKeys(resp.Content); len(ms) > 0 {
+			lines = append(lines, fmt.Sprintf("// %s %d %s %s", keyword, code, swagType(resp.Content[ms[0]].Schema, qualify), desc))
+		} else {
+			lines = append(lines, fmt.Sprintf("// %s %d %s", keyword, code, desc))
+		}
+		for _, name := range sortedKeys(resp.Headers) {
+			t := swagParamType(resp.Headers[name].Schema)
+			lines = append(lines, fmt.Sprintf("// @Header %d {%s} %s %q", code, t, escapeSwagLine(name), name))
+		}
+	}
+	for _, req := range ep.Security {
+		for _, name := range sortedKeys(req) {
+			lines = append(lines, "// @Security "+escapeSwagLine(name))
+		}
 	}
 	for _, e := range all {
 		path := escapeSwagLine(e.Path)
@@ -148,11 +207,110 @@ func buildSwagBlock(ep models.Endpoint, all []models.Endpoint, basePath, handler
 	return lines
 }
 
+func paramLine(name, in, typ string, required bool, desc string) string {
+	if desc == "" {
+		desc = name
+	}
+	return fmt.Sprintf("// @Param %s %s %s %t %q", escapeSwagLine(name), in, typ, required, escapeSwagLine(desc))
+}
+
+// swagParamType maps a schema to swag's parameter types.
+func swagParamType(s models.Schema) string {
+	if s.Format == "binary" {
+		return "file"
+	}
+	if isPrimitive(s.Type) {
+		return s.Type
+	}
+	return "string"
+}
+
+// mediaKeys lists a content map's media types, JSON first.
+func mediaKeys(content map[string]models.Content) []string {
+	keys := sortedKeys(content)
+	sort.SliceStable(keys, func(i, j int) bool { return keys[i] == "application/json" && keys[j] != "application/json" })
+	return keys
+}
+
+var swagMimeAliases = map[string]string{
+	"application/json": "json", "application/xml": "xml", "text/plain": "plain", "text/html": "html",
+	"multipart/form-data": "mpfd", "application/x-www-form-urlencoded": "x-www-form-urlencoded",
+	"application/octet-stream": "octet-stream", "application/yaml": "application/yaml",
+}
+
+// swagMimes renders media types the way swag's @Accept/@Produce expect (aliases where swag has one).
+func swagMimes(media []string) string {
+	out := make([]string, 0, len(media))
+	for _, m := range media {
+		if alias, ok := swagMimeAliases[m]; ok {
+			m = alias
+		}
+		out = append(out, m)
+	}
+	return strings.Join(out, ",")
+}
+
+func sortedSet(set map[string]bool) []string {
+	keys := make([]string, 0, len(set))
+	for k := range set {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	sort.SliceStable(keys, func(i, j int) bool { return keys[i] == "application/json" && keys[j] != "application/json" })
+	return keys
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// componentName is the components/schemas name a schema refers to ("" when it is not a $ref).
+func componentName(s models.Schema) string {
+	return strings.TrimPrefix(s.Ref, "#/components/schemas/")
+}
+
+// swagType renders a response schema as swag's "{kind} Type" pair.
+func swagType(s models.Schema, qualify func(string) string) string {
+	if name := componentName(s); name != "" {
+		return "{object} " + qualify(name)
+	}
+	if s.Type == "array" && s.Items != nil {
+		if name := componentName(*s.Items); name != "" {
+			return "{array} " + qualify(name)
+		}
+		if isPrimitive(s.Items.Type) {
+			return "{array} " + s.Items.Type
+		}
+	}
+	if s.Format == "binary" {
+		return "{file} file"
+	}
+	if isPrimitive(s.Type) {
+		return "{" + s.Type + "} " + s.Type
+	}
+	return "{object} object"
+}
+
+func isPrimitive(t string) bool {
+	return t == "string" || t == "integer" || t == "number" || t == "boolean"
+}
+
+// qualifyTypeName prefixes a type with the import alias the handler file uses for its package.
+// typeName may already be package-qualified ("users.Response", as component names are on collisions).
 func qualifyTypeName(typeName, handlerPkg string, handlerImports []*ast.ImportSpec, typePackageName map[string]string) string {
 	if typeName == "" {
 		return ""
 	}
 	declPkg := typePackageName[typeName]
+	if i := strings.LastIndex(typeName, "."); i >= 0 {
+		parts := strings.Split(typeName[:i], ".")
+		declPkg, typeName = parts[len(parts)-1], typeName[i+1:]
+	}
 	if declPkg == "" || declPkg == handlerPkg {
 		return typeName
 	}
@@ -177,7 +335,15 @@ func escapeSwagLine(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// insertOrReplaceSwagBlock inserts the swag block before the function at funcLine, or replaces an existing swag block (comment lines containing @).
+// isSwagLine reports whether line is a swag annotation ("// @Keyword ..."). Plain
+// comments that merely contain an @ (an email, a @mention) are not.
+func isSwagLine(line string) bool {
+	text, ok := strings.CutPrefix(strings.TrimSpace(line), "//")
+	return ok && strings.HasPrefix(strings.TrimSpace(text), "@")
+}
+
+// insertOrReplaceSwagBlock inserts the swag block before the function at funcLine, replacing any swag
+// annotation lines directly above it.
 func insertOrReplaceSwagBlock(content []byte, funcLine int, block []string) []byte {
 	lines := strings.Split(string(content), "\n")
 	if funcLine < 1 || funcLine > len(lines) {
@@ -185,13 +351,8 @@ func insertOrReplaceSwagBlock(content []byte, funcLine int, block []string) []by
 	}
 	insertAt := funcLine - 1 // 0-based index of the function line
 
-	// Back up to skip existing swag block (consecutive // @ lines immediately above the function)
 	start := insertAt
-	for start > 0 {
-		prev := strings.TrimSpace(lines[start-1])
-		if !strings.HasPrefix(prev, "//") || !strings.Contains(prev, "@") {
-			break
-		}
+	for start > 0 && isSwagLine(lines[start-1]) {
 		start--
 	}
 
@@ -200,4 +361,39 @@ func insertOrReplaceSwagBlock(content []byte, funcLine int, block []string) []by
 	newLines = append(newLines, block...)
 	newLines = append(newLines, lines[insertAt:]...)
 	return []byte(strings.Join(newLines, "\n"))
+}
+
+// SecurityDefinitions returns the swag general-API-info lines (for the file swag init -g reads,
+// usually main.go) that declare the schemes the written @Security lines reference. They are
+// printed rather than written: that block's location and layout are the project's own.
+//
+// swag emits Swagger 2.0, which has no bearer type, so bearer and custom Authorization schemes
+// become apiKey definitions on the Authorization header (swag's documented convention), and
+// cookie keys — which Swagger 2.0 cannot express — are listed as a comment.
+func SecurityDefinitions(schemes map[string]models.SecurityScheme) []string {
+	var lines []string
+	for _, name := range sortedKeys(schemes) {
+		s := schemes[name]
+		switch {
+		case s.Type == "http" && s.Scheme == "basic":
+			lines = append(lines, "// @securityDefinitions.basic "+name)
+		case s.Type == "http":
+			lines = append(lines,
+				"// @securityDefinitions.apikey "+name,
+				"// @in header",
+				"// @name Authorization",
+				`// @description Type "Bearer" followed by a space and the token.`)
+		case s.In == "cookie":
+			lines = append(lines, "// ("+name+": cookie "+s.Name+" — Swagger 2.0 has no cookie auth; documented in openapi.yaml only)")
+		default:
+			lines = append(lines,
+				"// @securityDefinitions.apikey "+name,
+				"// @in "+s.In,
+				"// @name "+s.Name)
+			if s.ValuePrefix != "" {
+				lines = append(lines, "// @description Type \""+s.ValuePrefix+"\" followed by a space and the token.")
+			}
+		}
+	}
+	return lines
 }

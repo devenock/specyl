@@ -1,4 +1,3 @@
-# Specyl - Makefile
 BINARY_NAME := specyl
 BIN_DIR     := bin
 MAIN_PATH   := .

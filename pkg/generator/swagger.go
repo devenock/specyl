@@ -1,13 +1,14 @@
 package generator
 
 import (
+	"bytes"
 	"embed"
-	"encoding/json"
 	"fmt"
 	"html"
 	"io/fs"
-	"os"
+	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/devenock/specyl/pkg/config"
@@ -26,92 +27,76 @@ var swaggerUIAssetFiles = []string{
 	"swagger-ui-standalone-preset.js",
 }
 
-// writeSwaggerUIAssets copies the embedded swagger-ui-dist files into dir.
-func writeSwaggerUIAssets(dir string) error {
-	for _, name := range swaggerUIAssetFiles {
-		data, err := fs.ReadFile(swaggerUIAssets, swaggerUIAssetsDir+"/"+name)
-		if err != nil {
-			return fmt.Errorf("read embedded %s: %w", name, err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0644); err != nil {
-			return fmt.Errorf("write %s: %w", name, err)
-		}
-	}
-	return nil
-}
-
-// SwaggerGenerator generates Swagger/OpenAPI documentation
+// SwaggerGenerator writes OpenAPI 3.0 YAML and JSON plus a bundled Swagger UI.
 type SwaggerGenerator struct {
 	config *config.Config
 }
 
-// NewSwaggerGenerator creates a new Swagger generator
+// NewSwaggerGenerator returns a SwaggerGenerator for cfg.
 func NewSwaggerGenerator(cfg *config.Config) *SwaggerGenerator {
 	return &SwaggerGenerator{config: cfg}
 }
 
-// Generate creates Swagger documentation
-func (g *SwaggerGenerator) Generate(spec *models.APISpec) error {
-	// Create output directory
-	if err := os.MkdirAll(g.config.Output, 0755); err != nil {
-		return fmt.Errorf("failed to create output directory: %w", err)
-	}
-
-	// Convert to OpenAPI 3.0 format
+// Render produces openapi.yaml, openapi.json and the self-contained Swagger UI.
+func (g *SwaggerGenerator) Render(spec *models.APISpec) (map[string][]byte, error) {
 	openAPI := g.convertToOpenAPI(spec)
-
-	// Generate YAML
-	yamlPath := filepath.Join(g.config.Output, "openapi.yaml")
-	if err := g.writeYAML(yamlPath, openAPI); err != nil {
-		return fmt.Errorf("failed to write YAML: %w", err)
+	yamlData, err := marshalYAML(openAPI)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode YAML: %w", err)
 	}
-
-	// Generate JSON
-	jsonPath := filepath.Join(g.config.Output, "openapi.json")
-	if err := g.writeJSON(jsonPath, openAPI); err != nil {
-		return fmt.Errorf("failed to write JSON: %w", err)
+	jsonData, err := marshalJSON(openAPI)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode JSON: %w", err)
 	}
-
-	// Generate Swagger UI HTML
-	htmlPath := filepath.Join(g.config.Output, "index.html")
-	if err := g.generateSwaggerUI(htmlPath); err != nil {
-		return fmt.Errorf("failed to generate Swagger UI: %w", err)
+	files := map[string][]byte{
+		"openapi.yaml": yamlData,
+		"openapi.json": jsonData,
+		"index.html":   []byte(g.swaggerUIPage()),
 	}
-	if err := writeSwaggerUIAssets(g.config.Output); err != nil {
-		return fmt.Errorf("failed to write Swagger UI assets: %w", err)
+	for _, name := range swaggerUIAssetFiles {
+		data, err := fs.ReadFile(swaggerUIAssets, swaggerUIAssetsDir+"/"+name)
+		if err != nil {
+			return nil, fmt.Errorf("read embedded %s: %w", name, err)
+		}
+		files[name] = data
 	}
+	return files, nil
+}
 
+// Generate renders the spec and writes it to the output directory.
+func (g *SwaggerGenerator) Generate(spec *models.APISpec) error {
+	files, err := g.Render(spec)
+	if err != nil {
+		return err
+	}
+	if err := writeFiles(g.config.Output, files); err != nil {
+		return err
+	}
 	if !g.config.Quiet {
-		fmt.Printf("   📄 OpenAPI YAML: %s\n", yamlPath)
-		fmt.Printf("   📄 OpenAPI JSON: %s\n", jsonPath)
-		fmt.Printf("   🌐 Swagger UI: %s\n", htmlPath)
+		fmt.Printf("   📄 OpenAPI YAML: %s\n", filepath.Join(g.config.Output, "openapi.yaml"))
+		fmt.Printf("   📄 OpenAPI JSON: %s\n", filepath.Join(g.config.Output, "openapi.json"))
+		fmt.Printf("   🌐 Swagger UI: %s\n", filepath.Join(g.config.Output, "index.html"))
 	}
 	return nil
 }
 
-// convertToOpenAPI converts APISpec to OpenAPI 3.0 format
+// convertToOpenAPI builds the OpenAPI 3.0 document as plain maps.
 func (g *SwaggerGenerator) convertToOpenAPI(spec *models.APISpec) map[string]interface{} {
 	openAPI := map[string]interface{}{
 		"openapi": "3.0.3",
-		"info": map[string]interface{}{
-			"title":       spec.Title,
-			"version":     spec.Version,
-			"description": spec.Description,
-		},
+		"info":    infoMap(spec),
 		"servers": []map[string]interface{}{},
 		"paths":   map[string]interface{}{},
 	}
 
-	// Add servers
 	for _, server := range spec.Servers {
-		openAPI["servers"] = append(openAPI["servers"].([]map[string]interface{}),
-			map[string]interface{}{
-				"url":         server.URL,
-				"description": server.Description,
-			})
+		srv := map[string]interface{}{"url": server.URL}
+		if server.Description != "" {
+			srv["description"] = server.Description
+		}
+		openAPI["servers"] = append(openAPI["servers"].([]map[string]interface{}), srv)
 	}
 
-	// Add paths
 	paths := openAPI["paths"].(map[string]interface{})
 	for _, endpoint := range spec.Endpoints {
 		path := endpoint.Path
@@ -127,7 +112,6 @@ func (g *SwaggerGenerator) convertToOpenAPI(spec *models.APISpec) map[string]int
 		pathItem[strings.ToLower(endpoint.Method)] = g.convertEndpoint(endpoint)
 	}
 
-	// Components: schemas and security schemes
 	components := make(map[string]interface{})
 	if len(spec.Models) > 0 {
 		schemas := make(map[string]interface{}, len(spec.Models))
@@ -136,19 +120,12 @@ func (g *SwaggerGenerator) convertToOpenAPI(spec *models.APISpec) map[string]int
 		}
 		components["schemas"] = schemas
 	}
-	// Add BearerAuth security scheme when any endpoint uses security
-	for _, ep := range spec.Endpoints {
-		if len(ep.Security) > 0 {
-			components["securitySchemes"] = map[string]interface{}{
-				"BearerAuth": map[string]interface{}{
-					"type":         "http",
-					"scheme":       "bearer",
-					"bearerFormat": "JWT",
-					"description":  "JWT token from login or register",
-				},
-			}
-			break
+	if schemes := securitySchemesOf(spec); len(schemes) > 0 {
+		out := make(map[string]interface{}, len(schemes))
+		for name, sc := range schemes {
+			out[name] = securitySchemeToMap(sc)
 		}
+		components["securitySchemes"] = out
 	}
 	if len(components) > 0 {
 		openAPI["components"] = components
@@ -157,25 +134,68 @@ func (g *SwaggerGenerator) convertToOpenAPI(spec *models.APISpec) map[string]int
 	return openAPI
 }
 
+// securitySchemesOf returns the spec's schemes, defaulting to bearer for endpoints that reference
+// BearerAuth without declaring it (specs assembled by hand rather than by the analyzer).
+func securitySchemesOf(spec *models.APISpec) map[string]models.SecurityScheme {
+	schemes := make(map[string]models.SecurityScheme, len(spec.SecuritySchemes))
+	for k, v := range spec.SecuritySchemes {
+		schemes[k] = v
+	}
+	for _, ep := range spec.Endpoints {
+		for _, req := range ep.Security {
+			for name := range req {
+				if _, ok := schemes[name]; !ok && name == "BearerAuth" {
+					schemes[name] = models.SecurityScheme{Type: "http", Scheme: "bearer", Description: "Bearer token in the Authorization header"}
+				}
+			}
+		}
+	}
+	return schemes
+}
+
+func securitySchemeToMap(s models.SecurityScheme) map[string]interface{} {
+	out := map[string]interface{}{"type": s.Type}
+	if s.Type == "http" {
+		out["scheme"] = s.Scheme
+		if s.BearerFormat != "" {
+			out["bearerFormat"] = s.BearerFormat
+		}
+	} else {
+		out["in"] = s.In
+		out["name"] = s.Name
+	}
+	if s.Description != "" {
+		out["description"] = s.Description
+	}
+	return out
+}
+
+func infoMap(spec *models.APISpec) map[string]interface{} {
+	info := map[string]interface{}{"title": spec.Title, "version": spec.Version}
+	if spec.Description != "" {
+		info["description"] = spec.Description
+	}
+	return info
+}
+
 // schemaToMap converts Schema to a plain map so YAML/JSON encoding never sees struct tags.
+// A schema with no type stays untyped ({}), which OpenAPI reads as "any value".
 func schemaToMap(s models.Schema) map[string]interface{} {
 	// $ref must be the only property — no siblings allowed in OpenAPI 3.0.
 	if s.Ref != "" {
 		return map[string]interface{}{"$ref": s.Ref}
 	}
-	typ := s.Type
-	if typ == "" {
-		typ = "object"
+	out := map[string]interface{}{}
+	set := func(key string, ok bool, v interface{}) {
+		if ok {
+			out[key] = v
+		}
 	}
-	out := map[string]interface{}{"type": typ}
-	if s.Format != "" {
-		out["format"] = s.Format
-	}
-	if s.Description != "" {
-		out["description"] = s.Description
-	}
+	set("type", s.Type != "", s.Type)
+	set("format", s.Format != "", s.Format)
+	set("description", s.Description != "", s.Description)
 	if len(s.Properties) > 0 {
-		props := make(map[string]interface{})
+		props := make(map[string]interface{}, len(s.Properties))
 		for k, v := range s.Properties {
 			props[k] = schemaToMap(v)
 		}
@@ -183,136 +203,154 @@ func schemaToMap(s models.Schema) map[string]interface{} {
 	}
 	if s.Items != nil {
 		out["items"] = schemaToMap(*s.Items)
+	} else if s.Type == "array" {
+		out["items"] = map[string]interface{}{} // OpenAPI 3.0 requires items on arrays
 	}
-	if len(s.Required) > 0 {
-		out["required"] = s.Required
+	set("required", len(s.Required) > 0, s.Required)
+	set("enum", len(s.Enum) > 0, s.Enum)
+	set("example", s.Example != nil, s.Example)
+	set("default", s.Default != nil, s.Default)
+	switch ap := s.AdditionalProperties.(type) {
+	case nil:
+	case models.Schema:
+		out["additionalProperties"] = schemaToMap(ap)
+	case *models.Schema:
+		out["additionalProperties"] = schemaToMap(*ap)
+	default:
+		out["additionalProperties"] = ap
 	}
-	if len(s.Enum) > 0 {
-		out["enum"] = s.Enum
-	}
-	if s.Example != nil {
-		out["example"] = s.Example
-	}
-	if s.AdditionalProperties != nil {
-		out["additionalProperties"] = s.AdditionalProperties
-	}
-	if s.Nullable {
-		out["nullable"] = true
-	}
+	set("nullable", s.Nullable, true)
+	set("minimum", s.Minimum != nil, deref(s.Minimum))
+	set("maximum", s.Maximum != nil, deref(s.Maximum))
+	set("exclusiveMinimum", s.ExclusiveMinimum && s.Minimum != nil, true)
+	set("exclusiveMaximum", s.ExclusiveMaximum && s.Maximum != nil, true)
+	set("minLength", s.MinLength != nil, deref(s.MinLength))
+	set("maxLength", s.MaxLength != nil, deref(s.MaxLength))
+	set("minItems", s.MinItems != nil, deref(s.MinItems))
+	set("maxItems", s.MaxItems != nil, deref(s.MaxItems))
 	return out
 }
 
-// contentToMap converts Content to a plain map so YAML/JSON encoding never sees struct tags.
-func contentToMap(c models.Content) map[string]interface{} {
-	out := map[string]interface{}{"schema": schemaToMap(c.Schema)}
-	if c.Example != nil {
-		out["example"] = c.Example
+func deref[T any](p *T) T {
+	var zero T
+	if p == nil {
+		return zero
 	}
-	return out
+	return *p
 }
 
 // contentMapToMap converts map[string]Content to map[string]interface{}.
 func contentMapToMap(m map[string]models.Content) map[string]interface{} {
-	if len(m) == 0 {
-		return nil
-	}
 	out := make(map[string]interface{}, len(m))
-	for k, v := range m {
-		out[k] = contentToMap(v)
+	for k, c := range m {
+		media := map[string]interface{}{"schema": schemaToMap(c.Schema)}
+		if c.Example != nil {
+			media["example"] = c.Example
+		}
+		out[k] = media
 	}
 	return out
 }
 
-// convertEndpoint converts an Endpoint to OpenAPI operation
+// convertEndpoint converts an Endpoint to an OpenAPI operation. Nothing is invented: an endpoint
+// without a detected body gets no requestBody, and empty descriptions are omitted.
 func (g *SwaggerGenerator) convertEndpoint(endpoint models.Endpoint) map[string]interface{} {
-	operation := map[string]interface{}{
-		"summary":     endpoint.Summary,
-		"description": endpoint.Description,
-		"responses":   map[string]interface{}{},
+	operation := map[string]interface{}{}
+	if endpoint.OperationID != "" {
+		operation["operationId"] = endpoint.OperationID
 	}
-
+	if endpoint.Summary != "" {
+		operation["summary"] = endpoint.Summary
+	}
+	if endpoint.Description != "" {
+		operation["description"] = endpoint.Description
+	}
 	if len(endpoint.Tags) > 0 {
 		operation["tags"] = endpoint.Tags
 	}
 
-	// Add parameters
 	if len(endpoint.Parameters) > 0 {
-		params := []map[string]interface{}{}
+		params := make([]map[string]interface{}, 0, len(endpoint.Parameters))
 		for _, param := range endpoint.Parameters {
-			params = append(params, map[string]interface{}{
-				"name":        param.Name,
-				"in":          param.In,
-				"description": param.Description,
-				"required":    param.Required,
-				"schema":      schemaToMap(param.Schema),
-			})
+			p := map[string]interface{}{
+				"name":   param.Name,
+				"in":     param.In,
+				"schema": schemaToMap(param.Schema),
+			}
+			if param.Required || param.In == "path" {
+				p["required"] = true
+			}
+			if param.Description != "" {
+				p["description"] = param.Description
+			}
+			if param.Example != nil {
+				p["example"] = param.Example
+			}
+			params = append(params, p)
 		}
 		operation["parameters"] = params
 	}
 
-	// Add request body.
-	if endpoint.RequestBody != nil {
-		operation["requestBody"] = map[string]interface{}{
-			"description": endpoint.RequestBody.Description,
-			"required":    endpoint.RequestBody.Required,
-			"content":     contentMapToMap(endpoint.RequestBody.Content),
+	if rb := endpoint.RequestBody; rb != nil && len(rb.Content) > 0 {
+		body := map[string]interface{}{"content": contentMapToMap(rb.Content)}
+		if rb.Required {
+			body["required"] = true
 		}
-	} else if endpoint.Method == "POST" || endpoint.Method == "PUT" || endpoint.Method == "PATCH" {
-		operation["requestBody"] = map[string]interface{}{
-			"required": true,
-			"content": map[string]interface{}{
-				"application/json": map[string]interface{}{
-					"schema": map[string]interface{}{"type": "object"},
-				},
-			},
+		if rb.Description != "" {
+			body["description"] = rb.Description
 		}
+		operation["requestBody"] = body
 	}
 
-	// Add responses
-	responses := operation["responses"].(map[string]interface{})
+	responses := make(map[string]interface{}, len(endpoint.Responses))
 	for code, response := range endpoint.Responses {
-		responses[fmt.Sprintf("%d", code)] = map[string]interface{}{
-			"description": response.Description,
-			"content":     contentMapToMap(response.Content),
+		desc := response.Description
+		if desc == "" {
+			desc = http.StatusText(code)
 		}
+		r := map[string]interface{}{"description": desc}
+		if len(response.Content) > 0 {
+			r["content"] = contentMapToMap(response.Content)
+		}
+		if len(response.Headers) > 0 {
+			headers := make(map[string]interface{}, len(response.Headers))
+			for name, h := range response.Headers {
+				hm := map[string]interface{}{"schema": schemaToMap(h.Schema)}
+				if h.Description != "" {
+					hm["description"] = h.Description
+				}
+				headers[name] = hm
+			}
+			r["headers"] = headers
+		}
+		responses[strconv.Itoa(code)] = r
 	}
+	if len(responses) == 0 {
+		responses["default"] = map[string]interface{}{"description": "Response not documented"}
+	}
+	operation["responses"] = responses
 
-	// Add security if present
 	if len(endpoint.Security) > 0 {
 		operation["security"] = endpoint.Security
 	}
-
 	return operation
 }
 
-// writeYAML writes the OpenAPI spec to a YAML file
-func (g *SwaggerGenerator) writeYAML(path string, data interface{}) error {
-	file, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	encoder := yaml.NewEncoder(file)
+func marshalYAML(data interface{}) ([]byte, error) {
+	var buf bytes.Buffer
+	encoder := yaml.NewEncoder(&buf)
 	encoder.SetIndent(2)
-	return encoder.Encode(data)
-}
-
-// writeJSON writes the OpenAPI spec to a JSON file
-func (g *SwaggerGenerator) writeJSON(path string, data interface{}) error {
-	file, err := os.Create(path)
-	if err != nil {
-		return err
+	if err := encoder.Encode(data); err != nil {
+		return nil, err
 	}
-	defer file.Close()
-
-	encoder := json.NewEncoder(file)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(data)
+	if err := encoder.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
-func (g *SwaggerGenerator) generateSwaggerUI(path string) error {
-	pageHTML := `<!DOCTYPE html>
+func (g *SwaggerGenerator) swaggerUIPage() string {
+	return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -354,6 +392,4 @@ func (g *SwaggerGenerator) generateSwaggerUI(path string) error {
     </script>
 </body>
 </html>`
-
-	return os.WriteFile(path, []byte(pageHTML), 0644)
 }

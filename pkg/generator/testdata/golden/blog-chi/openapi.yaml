@@ -1,0 +1,1088 @@
+components:
+  schemas:
+    Author:
+      properties:
+        avatar_url:
+          type: string
+        bio:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        email:
+          type: string
+        full_name:
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        post_count:
+          format: int64
+          type: integer
+        role:
+          type: string
+        username:
+          type: string
+      type: object
+    Comment:
+      properties:
+        approved:
+          type: boolean
+        author_id:
+          format: int64
+          minimum: 0
+          type: integer
+        author_name:
+          type: string
+        body:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        post_id:
+          format: int64
+          minimum: 0
+          type: integer
+      type: object
+    CreateCommentRequest:
+      properties:
+        body:
+          maxLength: 2000
+          minLength: 1
+          type: string
+      required:
+        - body
+      type: object
+    CreatePostRequest:
+      properties:
+        body:
+          type: string
+        category:
+          type: string
+        cover_image:
+          type: string
+        excerpt:
+          type: string
+        status:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+      required:
+        - title
+        - body
+        - category
+      type: object
+    EngagementReport:
+      properties:
+        avg_engagement_rate:
+          format: double
+          type: number
+        period:
+          type: string
+        top_posts:
+          items:
+            $ref: '#/components/schemas/PostAnalytics'
+          type: array
+        total_comments:
+          format: int64
+          type: integer
+        total_likes:
+          format: int64
+          type: integer
+        total_shares:
+          format: int64
+          type: integer
+      type: object
+    LoginRequest:
+      properties:
+        email:
+          format: email
+          type: string
+        password:
+          type: string
+      required:
+        - email
+        - password
+      type: object
+    LoginResponse:
+      properties:
+        expires_at:
+          type: string
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/Author'
+      type: object
+    OverviewStats:
+      properties:
+        avg_views_per_post:
+          format: double
+          type: number
+        period:
+          type: string
+        published_posts:
+          format: int64
+          type: integer
+        total_authors:
+          format: int64
+          type: integer
+        total_posts:
+          format: int64
+          type: integer
+        total_readers:
+          format: int64
+          type: integer
+        total_views:
+          format: int64
+          type: integer
+      type: object
+    Post:
+      properties:
+        author:
+          $ref: '#/components/schemas/Author'
+        body:
+          type: string
+        category:
+          type: string
+        cover_image:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        excerpt:
+          type: string
+        featured:
+          type: boolean
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        like_count:
+          format: int64
+          type: integer
+        published_at:
+          format: date-time
+          nullable: true
+          type: string
+        slug:
+          type: string
+        status:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        view_count:
+          format: int64
+          type: integer
+      type: object
+    PostAnalytics:
+      properties:
+        avg_read_time:
+          type: string
+        comment_count:
+          format: int64
+          type: integer
+        like_count:
+          format: int64
+          type: integer
+        post_id:
+          format: int64
+          minimum: 0
+          type: integer
+        share_count:
+          format: int64
+          type: integer
+        title:
+          type: string
+        unique_reads:
+          format: int64
+          type: integer
+        views:
+          format: int64
+          type: integer
+      type: object
+    PostCategory:
+      properties:
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        name:
+          type: string
+        post_count:
+          format: int64
+          type: integer
+        slug:
+          type: string
+      type: object
+    RegisterRequest:
+      properties:
+        email:
+          format: email
+          type: string
+        full_name:
+          type: string
+        password:
+          minLength: 8
+          type: string
+        username:
+          maxLength: 30
+          minLength: 3
+          type: string
+      required:
+        - username
+        - email
+        - password
+        - full_name
+      type: object
+    SubscriberReport:
+      properties:
+        click_rate:
+          format: double
+          type: number
+        growth_percent:
+          format: double
+          type: number
+        new_subscribers:
+          format: int64
+          type: integer
+        open_rate:
+          format: double
+          type: number
+        period:
+          type: string
+        total_subscribers:
+          format: int64
+          type: integer
+        unsubscribers:
+          format: int64
+          type: integer
+      type: object
+    UpdateAuthorRequest:
+      properties:
+        avatar_url:
+          type: string
+        bio:
+          type: string
+        full_name:
+          type: string
+      type: object
+    UpdatePostRequest:
+      properties:
+        body:
+          type: string
+        category:
+          type: string
+        cover_image:
+          type: string
+        excerpt:
+          type: string
+        featured:
+          type: boolean
+        status:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+      type: object
+  securitySchemes:
+    BearerAuth:
+      bearerFormat: JWT
+      description: JWT bearer token in the Authorization header (checked by JWTAuth)
+      scheme: bearer
+      type: http
+info:
+  title: blog-chi
+  version: 1.0.0
+openapi: 3.0.3
+paths:
+  /api/v1/analytics/engagement:
+    get:
+      description: Returns comment, like, and share metrics for a given period.
+      operationId: getEngagementReport
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EngagementReport'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get engagement report
+      tags:
+        - analytics
+  /api/v1/analytics/overview:
+    get:
+      description: Returns a high-level snapshot of blog metrics including total posts, authors, readers, and aggregate view counts.
+      operationId: getOverview
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OverviewStats'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get overview
+      tags:
+        - analytics
+  /api/v1/analytics/posts:
+    get:
+      description: Returns per-post traffic and engagement data. Sort by views, read-time, likes, or shares. Filter by date range.
+      operationId: getPostAnalytics
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: sort
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  posts:
+                    items:
+                      $ref: '#/components/schemas/PostAnalytics'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get post analytics
+      tags:
+        - analytics
+  /api/v1/analytics/subscribers:
+    get:
+      description: Returns newsletter subscriber growth and email engagement metrics.
+      operationId: getSubscriberReport
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriberReport'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get subscriber report
+      tags:
+        - analytics
+  /api/v1/auth/login:
+    post:
+      description: Authenticates an author and returns a JWT session token.
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: OK
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      summary: Login
+      tags:
+        - auth
+  /api/v1/auth/logout:
+    post:
+      description: Invalidates the current session token.
+      operationId: logout
+      responses:
+        "204":
+          description: No Content
+      summary: Logout
+      tags:
+        - auth
+  /api/v1/auth/register:
+    post:
+      description: Creates a new author account and returns a session token.
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: Created
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      summary: Register
+      tags:
+        - auth
+  /api/v1/authors:
+    get:
+      description: Returns a paginated list of all registered authors. Supports filtering by role and searching by name or username.
+      operationId: listAuthors
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: role
+          schema:
+            type: string
+        - in: query
+          name: search
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  authors:
+                    items:
+                      $ref: '#/components/schemas/Author'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      summary: List authors
+      tags:
+        - authors
+  /api/v1/authors/{id}:
+    delete:
+      description: Permanently removes an author account. Requires admin role.
+      operationId: deleteAuthor
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+        - BearerAuth: []
+      summary: Delete author
+      tags:
+        - authors
+    get:
+      description: Returns the public profile of a single author by ID.
+      operationId: getAuthor
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Author'
+          description: OK
+      summary: Get author
+      tags:
+        - authors
+    put:
+      description: Lets an admin update any author's account details.
+      operationId: updateAuthor
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAuthorRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Author'
+          description: OK
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update author
+      tags:
+        - authors
+  /api/v1/authors/{id}/posts:
+    get:
+      description: Returns all published posts written by a specific author.
+      operationId: getApiV1AuthorsIdPosts
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  posts:
+                    items:
+                      $ref: '#/components/schemas/Post'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      summary: Get author posts
+      tags:
+        - authors
+  /api/v1/me:
+    get:
+      description: Returns the authenticated author's own account details.
+      operationId: getMyProfile
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Author'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get my profile
+      tags:
+        - me
+    put:
+      description: Lets the authenticated author update their own profile.
+      operationId: updateMyProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAuthorRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Author'
+          description: OK
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update my profile
+      tags:
+        - me
+  /api/v1/me/posts:
+    get:
+      description: Returns all published posts written by a specific author.
+      operationId: getAuthorPosts
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  posts:
+                    items:
+                      $ref: '#/components/schemas/Post'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get author posts
+      tags:
+        - me
+  /api/v1/posts:
+    get:
+      description: Returns a paginated list of published blog posts. Supports filtering by category, tag, and author; sort by date or popularity.
+      operationId: listPosts
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            type: string
+        - in: query
+          name: tag
+          schema:
+            type: string
+        - in: query
+          name: author
+          schema:
+            type: string
+        - in: query
+          name: sort
+          schema:
+            type: string
+        - in: query
+          name: featured
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  page:
+                    format: int64
+                    type: integer
+                  posts:
+                    items:
+                      $ref: '#/components/schemas/Post'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      summary: List posts
+      tags:
+        - posts
+    post:
+      description: Creates a new blog post. Authors can save as draft or publish directly.
+      operationId: createPost
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePostRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+          description: Created
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Create post
+      tags:
+        - posts
+  /api/v1/posts/{slug}:
+    delete:
+      description: Removes a post permanently. Editors and admins may delete any post.
+      operationId: deletePost
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+        - BearerAuth: []
+      summary: Delete post
+      tags:
+        - posts
+    get:
+      description: Returns a single blog post by its URL slug.
+      operationId: getPost
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+          description: OK
+      summary: Get post
+      tags:
+        - posts
+    put:
+      description: Modifies an existing blog post. Authors may only edit their own posts.
+      operationId: updatePost
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePostRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+          description: OK
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update post
+      tags:
+        - posts
+  /api/v1/posts/{slug}/archive:
+    post:
+      description: Moves a published post to archived status, hiding it from listings.
+      operationId: archivePost
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Archive post
+      tags:
+        - posts
+  /api/v1/posts/{slug}/comments:
+    get:
+      description: Returns all approved comments on a post.
+      operationId: getPostComments
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  comments:
+                    items:
+                      $ref: '#/components/schemas/Comment'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      summary: Get post comments
+      tags:
+        - posts
+    post:
+      description: Adds a reader comment to a post. Requires authentication.
+      operationId: createComment
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+          description: Created
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Create comment
+      tags:
+        - posts
+  /api/v1/posts/{slug}/publish:
+    post:
+      description: Transitions a draft post to published status.
+      operationId: publishPost
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Publish post
+      tags:
+        - posts
+  /api/v1/posts/categories:
+    get:
+      description: Returns all post categories with their post counts.
+      operationId: listCategories
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  categories:
+                    items:
+                      $ref: '#/components/schemas/PostCategory'
+                    type: array
+                type: object
+          description: OK
+      summary: List categories
+      tags:
+        - posts
+  /api/v1/posts/featured:
+    get:
+      description: Returns the currently featured posts shown on the homepage.
+      operationId: listFeaturedPosts
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  posts:
+                    items:
+                      $ref: '#/components/schemas/Post'
+                    type: array
+                type: object
+          description: OK
+      summary: List featured posts
+      tags:
+        - posts
+  /api/v1/posts/search:
+    get:
+      description: Performs a full-text search across post titles, excerpts, and body content.
+      operationId: searchPosts
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  posts:
+                    items:
+                      $ref: '#/components/schemas/Post'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      summary: Search posts
+      tags:
+        - posts
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        "200":
+          description: OK
+      tags:
+        - health
+servers:
+  - description: Development server
+    url: http://localhost:8081
