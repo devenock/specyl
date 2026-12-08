@@ -27,12 +27,12 @@ var swaggerUIAssetFiles = []string{
 	"swagger-ui-standalone-preset.js",
 }
 
-// SwaggerGenerator generates Swagger/OpenAPI documentation
+// SwaggerGenerator writes OpenAPI 3.0 YAML and JSON plus a bundled Swagger UI.
 type SwaggerGenerator struct {
 	config *config.Config
 }
 
-// NewSwaggerGenerator creates a new Swagger generator
+// NewSwaggerGenerator returns a SwaggerGenerator for cfg.
 func NewSwaggerGenerator(cfg *config.Config) *SwaggerGenerator {
 	return &SwaggerGenerator{config: cfg}
 }
@@ -63,7 +63,7 @@ func (g *SwaggerGenerator) Render(spec *models.APISpec) (map[string][]byte, erro
 	return files, nil
 }
 
-// Generate creates Swagger documentation
+// Generate renders the spec and writes it to the output directory.
 func (g *SwaggerGenerator) Generate(spec *models.APISpec) error {
 	files, err := g.Render(spec)
 	if err != nil {
@@ -80,7 +80,7 @@ func (g *SwaggerGenerator) Generate(spec *models.APISpec) error {
 	return nil
 }
 
-// convertToOpenAPI converts APISpec to OpenAPI 3.0 format
+// convertToOpenAPI builds the OpenAPI 3.0 document as plain maps.
 func (g *SwaggerGenerator) convertToOpenAPI(spec *models.APISpec) map[string]interface{} {
 	openAPI := map[string]interface{}{
 		"openapi": "3.0.3",
@@ -89,7 +89,6 @@ func (g *SwaggerGenerator) convertToOpenAPI(spec *models.APISpec) map[string]int
 		"paths":   map[string]interface{}{},
 	}
 
-	// Add servers
 	for _, server := range spec.Servers {
 		srv := map[string]interface{}{"url": server.URL}
 		if server.Description != "" {
@@ -98,7 +97,6 @@ func (g *SwaggerGenerator) convertToOpenAPI(spec *models.APISpec) map[string]int
 		openAPI["servers"] = append(openAPI["servers"].([]map[string]interface{}), srv)
 	}
 
-	// Add paths
 	paths := openAPI["paths"].(map[string]interface{})
 	for _, endpoint := range spec.Endpoints {
 		path := endpoint.Path
@@ -114,7 +112,6 @@ func (g *SwaggerGenerator) convertToOpenAPI(spec *models.APISpec) map[string]int
 		pathItem[strings.ToLower(endpoint.Method)] = g.convertEndpoint(endpoint)
 	}
 
-	// Components: schemas and security schemes
 	components := make(map[string]interface{})
 	if len(spec.Models) > 0 {
 		schemas := make(map[string]interface{}, len(spec.Models))

@@ -11,7 +11,7 @@ import (
 	"github.com/devenock/specyl/internal/projectfs"
 )
 
-// Config represent application configuration
+// Config is the merged result of the config file, environment and flags for one run.
 type Config struct {
 	ProjectPath       string
 	Output            string
@@ -26,14 +26,14 @@ type Config struct {
 	Verbose           bool
 	Quiet             bool
 	WriteAnnotations  bool
-	OutputFromFlag    bool
+	OutputFromFlag    bool // Output was typed on the command line, so it may point outside the project.
 	SkipBuildCheck    bool
 	RequiredByDefault bool
 	AuthMiddleware    []string
 	Tags              []string
 }
 
-// ServerConfig represent a server configuration
+// ServerConfig is an entry under servers: in .specyl.yaml.
 type ServerConfig struct {
 	URL         string `yaml:"url"`
 	Description string `yaml:"description"`
@@ -68,13 +68,12 @@ func detectProjectName(projectPath string) string {
 	return "API Documentation"
 }
 
+// Validate checks the config and fills in defaults.
 func (c *Config) Validate() error {
-	// check if project path exists
 	if _, err := os.Stat(c.ProjectPath); os.IsNotExist(err) {
 		return errors.New("project path does not exist: " + c.ProjectPath + " (check the path or run from the project root)")
 	}
 
-	// validate documentation type
 	validTypes := map[string]bool{
 		"swagger": true,
 		"postman": true,
@@ -84,7 +83,6 @@ func (c *Config) Validate() error {
 		return errors.New("invalid documentation type \"" + c.DocType + "\": use swagger or postman (set --type or run with interactive mode)")
 	}
 
-	// set defaults
 	if c.Output == "" {
 		c.Output = "./docs"
 	}
@@ -159,7 +157,7 @@ func evalExistingSymlinks(p string) (string, error) {
 	}
 }
 
-// ShouldExclude checks if a path should be excluded
+// ShouldExclude reports whether a directory name is in the exclude list.
 func (c *Config) ShouldExclude(path string) bool {
 	for _, exclude := range c.Exclude {
 		if path == exclude {

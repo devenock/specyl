@@ -1,46 +1,101 @@
-# Configuration Reference
+# Configuration
 
-Configuration is merged from lowest to highest precedence: **config file** → **env vars** → **flags**. Flags always win.
+Specyl reads settings from three places, later ones winning:
 
-## Precedence
+1. `.specyl.yaml` in the current directory, or the file given with `--config`
+2. Environment variables named `SPECYL_<KEY>`, e.g. `SPECYL_TYPE=postman`
+3. Command-line flags
 
-1. **Config file** — `.specyl.yaml` in the current directory (or the path set by `--config`)
-2. **Env vars** — `SPECYL_<KEY>` (e.g. `SPECYL_TYPE`, `SPECYL_OUTPUT`)
-3. **Flags** — e.g. `--type swagger`, `-o ./docs`
+`specyl generate --show-config` prints the merged result and exits.
 
-## Flag · env · config key mapping
+## The config file
 
-| Flag | Env var | Config key | Default |
-|------|---------|------------|---------|
-| `--output`, `-o` | `SPECYL_OUTPUT` | `output` | `./docs` |
-| `--type`, `-t` | `SPECYL_TYPE` | `type` | _(none)_ |
-| `--framework`, `-f` | `SPECYL_FRAMEWORK` | `framework` | _(auto-detect)_ |
-| `--base-path` | `SPECYL_BASE_PATH` | `base_path` | `""` |
-| `--title` | `SPECYL_TITLE` | `title` | auto-detected from `go.mod`'s module name (falls back to `API Documentation` if `go.mod` can't be read) |
-| `--version` | `SPECYL_VERSION` | `version` | `1.0.0` |
-| `--description` | `SPECYL_DESCRIPTION` | `description` | `""` |
-| `--exclude` | `SPECYL_EXCLUDE` | `exclude` | see below |
-| `--no-interactive`, `-y` | _(n/a)_ | _(n/a)_ | `false` |
-| `--verbose`, `-v` | `SPECYL_VERBOSE` | `verbose` | `false` |
-| `--quiet`, `-q` | `SPECYL_QUIET` | `quiet` | `false` |
-| `--dry-run` | _(n/a)_ | _(n/a)_ | `false` |
-| `--show-config` | _(n/a)_ | _(n/a)_ | `false` |
-| `--check` | _(n/a)_ | _(n/a)_ | `false` — writes nothing; renders the docs in memory and exits `3` if the files in `--output` are missing or differ (for CI) |
-| `--strict` | _(n/a)_ | _(n/a)_ | `false` — exits `3` if any endpoint's handler or success response couldn't be inferred (see the coverage report) |
-| `--serve` _(swagger)_ | _(n/a)_ | _(n/a)_ | `true` — after generating, serves `./docs` and opens it in your browser (on the app's own detected port when found in its source, falling back to `8765` if that port is taken or nothing was detected); pass `--serve=false` to skip |
-| `--write-annotations` | _(n/a)_ | _(n/a)_ | `false` — writes swag-style `// @...` comments above same-file handler functions (media types, header/form parameters, response headers, `@Security` per detected scheme), then prints the `@securityDefinitions` lines to add to your general API info |
-| `--skip-build-check` | _(n/a)_ | _(n/a)_ | `false` — skips the `go vet ./...` pre-flight check against the target project |
-| `--required-by-default` | _(n/a)_ | _(n/a)_ | `false` — marks every struct field required unless it has `json:",omitempty"`, instead of only fields with an explicit `binding`/`validate:"required"` tag |
-| `--tags` | _(n/a)_ | _(n/a)_ | _(none — keeps everything)_ — filter endpoints by tag; a plain name includes only endpoints with that tag, a `!name` excludes them. Mixable, comma-separated |
-| `[path]` _(positional)_ | _(n/a)_ | _(n/a)_ | `.` |
+`specyl init` writes a commented starter file to the current directory. It fills in the framework from `go.mod` and won't overwrite an existing file.
 
-Default `exclude` dirs: `vendor`, `node_modules`, `.git`, `test`, `tests`. Matching is by exact directory name (basename), not substring.
+```yaml
+type: swagger            # swagger | postman
+output: ./docs
+framework: ""            # gin | echo | fiber | gorilla | chi; empty = detect from go.mod
+title: ""                # empty = go.mod module name
+version: "1.0.0"
+description: ""
+base_path: ""            # prefix added to every path, e.g. /api/v1
 
-Passing `--exclude` (or setting `exclude` in the config file) **replaces** this default list rather than adding to it — if you still want the defaults skipped, list them alongside your own, e.g. `--exclude vendor,node_modules,.git,test,tests,fixtures`.
+servers:
+  - url: http://localhost:8080
+    description: Development server
 
-## Auth middleware detection
+exclude:                 # directory names, matched exactly; replaces the defaults
+  - vendor
+  - node_modules
+  - .git
+  - test
+  - tests
 
-Config-file only (no flag/env equivalent). By default, a route group is marked authenticated when its middleware's name contains `auth`, `jwt` or `apikey` (case-insensitive), plus a small set of common exact names. Set `auth_middleware` in `.specyl.yaml` to override that heuristic entirely with an exact (case-insensitive) list of your own middleware names:
+auth_middleware:         # optional, see below
+  - requireSession
+```
+
+Commit the file so your team and CI share the same settings. It never holds secrets.
+
+## Keys
+
+| Config key | Flag | Env var | Default |
+|---|---|---|---|
+| `type` | `-t, --type` | `SPECYL_TYPE` | none (asked interactively) |
+| `output` | `-o, --output` | `SPECYL_OUTPUT` | `./docs` |
+| `framework` | `-f, --framework` | `SPECYL_FRAMEWORK` | detected from `go.mod` |
+| `title` | `--title` | `SPECYL_TITLE` | module name from `go.mod`, else `API Documentation` |
+| `version` | `--version` | `SPECYL_VERSION` | `1.0.0` |
+| `description` | `--description` | `SPECYL_DESCRIPTION` | empty |
+| `base_path` | `--base-path` | `SPECYL_BASE_PATH` | empty |
+| `exclude` | `--exclude` | `SPECYL_EXCLUDE` | `vendor`, `node_modules`, `.git`, `test`, `tests` |
+| `tags` | `--tags` | `SPECYL_TAGS` | all tags |
+| `required_by_default` | `--required-by-default` | `SPECYL_REQUIRED_BY_DEFAULT` | `false` |
+| `strict` | `--strict` | `SPECYL_STRICT` | `false` |
+| `verbose` | `-v, --verbose` | `SPECYL_VERBOSE` | `false` |
+| `quiet` | `-q, --quiet` | `SPECYL_QUIET` | `false` |
+| `servers` | none | none | none |
+| `auth_middleware` | none | none | name heuristic |
+
+**`exclude`** matches whole directory names, not substrings. Setting it replaces the default list. To keep the defaults, list them alongside your own:
+
+```bash
+--exclude vendor,node_modules,.git,test,tests,fixtures
+```
+
+**`tags`**: a plain name keeps only endpoints with that tag, and `!name` drops them. You can mix both, e.g. `--tags users,!internal`.
+
+**`required_by_default`**: normally a field is required only when it has a `binding:"required"` or `validate:"required"` tag. With this set, every field without `omitempty` is required.
+
+## Per-run flags
+
+These flags change what a single run does. They aren't meant to be set in the config file.
+
+| Flag | Effect |
+|---|---|
+| `-y, --no-interactive` | Never prompt. Without `--type` (or `type:` in the config file), the run fails instead of asking |
+| `--check` | Write nothing. Render the docs in memory and exit `3` if `--output` is missing them or they differ |
+| `--dry-run` | Print the endpoints and coverage report without writing anything |
+| `--serve` | After a `swagger` run, serve `--output` on `127.0.0.1` and open it. Specyl uses your app's own port if it finds one in the source, otherwise `8765`. It stops shortly after the page loads. It only runs when stdout is a terminal; use `--serve=false` to turn it off |
+| `--write-annotations` | Write swag-style `// @...` comment blocks above handlers declared in the same file as their route, then print the `@securityDefinitions` lines to add to your main package |
+| `--skip-build-check` | Skip the `go vet ./...` that runs first. That check only warns and never stops generation. It is skipped anyway when `go` isn't on `PATH` |
+| `--show-config` | Print the merged settings and exit |
+
+## Interactive mode
+
+`specyl generate` with no flags asks for the format, framework, title, description, version, base path and output directory. For Swagger, it also asks whether to write swag annotations. Anything already in `.specyl.yaml` becomes the default answer. If `type` and `framework` are set there, Specyl doesn't ask for them.
+
+When stdin isn't a terminal (CI, pipes), Specyl never prompts. It fails with a clear message if `type` is missing.
+
+## Auth middleware
+
+Specyl marks a route as authenticated when middleware on its group or route matches one of these:
+
+- the name contains `auth`, `jwt` or `apikey` (case-insensitive)
+- the name is one of `Auth`, `JWT`, `JWTAuth`, `AuthRequired`, `AuthMiddleware`, `MiddlewareAuth` or `RequireAuth`
+
+If that guesses wrong for your code, list the exact names yourself. Matching is case-insensitive, and the list replaces the heuristic completely:
 
 ```yaml
 auth_middleware:
@@ -48,25 +103,20 @@ auth_middleware:
   - JWTAuth
 ```
 
-Run with `-v` to see exactly what was matched, either way.
+`-v` prints which middleware matched.
 
-**Which scheme is documented** is decided by reading the matched middleware's own code (and the project functions it calls, two levels deep), not its name:
+### Which scheme is documented
+
+The scheme comes from what the matched middleware's code does, not from its name. Specyl reads the middleware and the project functions it calls, two levels deep:
 
 | The middleware… | Documented as |
 |---|---|
-| calls `r.BasicAuth()`, or is `gin.BasicAuth` / echo or chi `BasicAuth` | `http` / `basic` |
-| checks the `Authorization` header for `Bearer ` | `http` / `bearer` (`bearerFormat: JWT` when the code uses a JWT library) |
-| checks `Authorization` for another scheme, e.g. `Token ` | `apiKey` in the `Authorization` header, with the required prefix in its description |
-| reads another header, e.g. `X-API-Key` | `apiKey` in that header |
-| reads a query parameter or a cookie | `apiKey` in that query parameter / cookie |
-| can't be read (it lives outside the project) | `http` / `bearer` |
+| calls `r.BasicAuth()`, or is `gin.BasicAuth` or echo/chi `BasicAuth` | HTTP Basic |
+| looks for `Bearer ` in `Authorization` | HTTP Bearer, with `bearerFormat: JWT` if it uses a JWT library |
+| looks for another prefix in `Authorization`, e.g. `Token ` | API key in the `Authorization` header, with the prefix noted |
+| reads another header, e.g. `X-API-Key` | API key in that header |
+| reads a query parameter or cookie | API key in that query parameter or cookie |
+| accepts several of the above | one scheme for each, listed as alternatives |
+| lives outside the project, so its code can't be read | HTTP Bearer |
 
-OAuth2 is documented as bearer on purpose: a resource server only ever receives the access token, as a bearer token, and the authorization/token URLs an OAuth2 scheme needs aren't something your routing code contains.
-
-## Inspect effective config
-
-```bash
-specyl generate --show-config
-```
-
-Prints the merged values and exits without generating or prompting.
+OAuth2 is documented as Bearer, because a resource server only ever sees the access token. The authorization and token URLs that an OAuth2 scheme needs aren't in your code. Support for declaring them in `.specyl.yaml` is planned.

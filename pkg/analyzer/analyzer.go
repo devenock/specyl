@@ -18,7 +18,7 @@ import (
 	"github.com/devenock/specyl/pkg/models"
 )
 
-// Analyzer analyzes the codebase to extract API information
+// Analyzer scans one Go project and builds its APISpec.
 type Analyzer struct {
 	config    *config.Config
 	framework models.FrameWorkType
@@ -137,7 +137,7 @@ func (a *Analyzer) SkippedModules() []string {
 	return a.skippedModules
 }
 
-// NewAnalyzer creates a new Analyzer
+// NewAnalyzer returns an Analyzer for cfg. Nothing is read until Analyze is called.
 func NewAnalyzer(cfg *config.Config) *Analyzer {
 	return &Analyzer{
 		config:       cfg,
@@ -159,7 +159,8 @@ func (a *Analyzer) DetectedPort() string {
 	return a.resolvedLocalPort
 }
 
-// Analyze scans the codebase and extracts API information
+// Analyze parses the project, resolves its routes and infers each endpoint's
+// parameters, bodies, responses and auth.
 func (a *Analyzer) Analyze() (*models.APISpec, error) {
 	root, err := os.OpenRoot(a.config.ProjectPath)
 	if err != nil {

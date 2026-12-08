@@ -1,3 +1,4 @@
+// Package prompt runs the interactive questions for specyl generate.
 package prompt
 
 import (
@@ -7,11 +8,12 @@ import (
 	"github.com/manifoldco/promptui"
 )
 
-// GetUserPreferences prompts the user for their preferences
+// GetUserPreferences asks for the doc type and framework if they aren't set yet,
+// then for the title, description, version, base path and output directory,
+// offering the current values as defaults.
 func GetUserPreferences(cfg *config.Config) error {
 	fmt.Println("\nWelcome to Specyl!")
 
-	// Documentation Type selection
 	if cfg.DocType == "" {
 		docTypePrompt := promptui.Select{
 			Label: "Select Documentation type",
@@ -31,7 +33,6 @@ func GetUserPreferences(cfg *config.Config) error {
 		}
 	}
 
-	// Framework selection
 	if cfg.Framework == "" {
 		frameworkPrompt := promptui.Select{
 			Label: "Select your backend framework (or Auto-detect)",
@@ -59,7 +60,6 @@ func GetUserPreferences(cfg *config.Config) error {
 		}
 	}
 
-	// API title (default from config file / flags)
 	titlePrompt := promptui.Prompt{
 		Label:   "API Title",
 		Default: cfg.Title,
@@ -82,7 +82,6 @@ func GetUserPreferences(cfg *config.Config) error {
 	}
 	cfg.Description = description
 
-	// API Version (default from config file / flags)
 	versionPrompt := promptui.Prompt{
 		Label:   "API Version",
 		Default: cfg.Version,
@@ -95,7 +94,6 @@ func GetUserPreferences(cfg *config.Config) error {
 		cfg.Version = version
 	}
 
-	// Base Path (default from config file / flags)
 	basePathPrompt := promptui.Prompt{
 		Label:   "API Base Path (e.g., /api/v1)",
 		Default: cfg.BasePath,
@@ -106,7 +104,6 @@ func GetUserPreferences(cfg *config.Config) error {
 	}
 	cfg.BasePath = basePath
 
-	// Output directory (default from config file / flags)
 	outputPrompt := promptui.Prompt{
 		Label:   "Output Directory",
 		Default: cfg.Output,
@@ -119,7 +116,6 @@ func GetUserPreferences(cfg *config.Config) error {
 		cfg.Output = output
 	}
 
-	// For swagger output, offer to write swag annotations directly to handler files.
 	if cfg.DocType == "swagger" {
 		annotationsPrompt := promptui.Select{
 			Label: "Write swag annotations to handler files? (adds // @Summary etc. above each handler)",

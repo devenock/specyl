@@ -6,232 +6,209 @@
 [![Latest release](https://img.shields.io/github/v/release/devenock/specyl)](https://github.com/devenock/specyl/releases)
 [![License](https://img.shields.io/github/license/devenock/specyl)](LICENSE)
 
-CLI that scans your Go API and generates **Swagger/OpenAPI** or a **Postman Collection** — no annotations required.
+Specyl reads the source of a Go HTTP API and writes an OpenAPI 3 spec (with Swagger UI) or a Postman collection. You don't add annotations or change your code.
 
-Supports **Gin, Echo, Fiber, Gorilla Mux, Chi** (auto-detected).
+It works with Gin, Echo, Fiber, Gorilla Mux, Chi and plain `net/http`.
 
----
+```bash
+go install github.com/devenock/specyl@latest
+cd your-api
+specyl generate --no-interactive --type swagger
+```
+
+- [Why](#why)
+- [Install](#install)
+- [Usage](#usage)
+- [What it detects](#what-it-detects)
+- [Using it in CI](#using-it-in-ci)
+- [Configuration](#configuration)
+- [Docker](#docker)
+- [Troubleshooting](#troubleshooting)
 
 ## Why
 
-The standard way to generate OpenAPI docs for a Go API — [`swaggo/swag`](https://github.com/swaggo/swag) — works by parsing comment annotations you write above every handler:
+[swaggo/swag](https://github.com/swaggo/swag) builds a spec from comments you write above each handler:
 
 ```go
-// @Summary      Show an account
-// @Router       /accounts/{id} [get]
-// @Param        id   path  int  true  "Account ID"
-// @Success      200  {object}  model.Account
+// @Summary  Show an account
+// @Router   /accounts/{id} [get]
+// @Param    id  path  int  true  "Account ID"
+// @Success  200 {object} model.Account
 func (c *Controller) ShowAccount(ctx *gin.Context) {
 ```
 
-That's a real, well-established tool, but the annotations are a second source of truth you maintain by hand: add an endpoint and forget the comment block, and the docs silently fall behind the code with no error to catch it.
+Those comments are a second copy of the API that nothing checks. Add an endpoint, forget the comment, and the docs are wrong without anyone noticing.
 
-**Specyl removes that step entirely.** It reads your code as-is — route registrations, handler signatures, request/response structs, binding calls — via Go's own AST parser, the same way `go vet` or `gofmt` do, and builds the OpenAPI/Postman spec from what's actually there. No comments to write, no existing code to touch.
-
-One consequence of that: because there's nothing to keep in sync, docs stay accurate as you build incrementally. Register one handler, generate, ship; add the next one whenever it's ready, generate again — each run reflects exactly what's in the code at that moment, with zero extra steps. (To be precise: every run is a full, fresh scan of the project, not a cached diff of what changed — "incremental" describes the workflow this enables, not an incremental-build engine under the hood.)
-
-"No annotations" only helps if the scanner is actually reliable, so the analyzer is built to degrade honestly rather than guess silently: it resolves route groups, auth middleware, embedded struct fields, query/path parameters, and response bodies across real-world patterns in Gin, Echo, Fiber, Gorilla Mux, and Chi; falls back to generic `net/http`-style detection for anything else; and surfaces ambiguity instead of hiding it — a `.go` file that fails to parse, a framework it can't confidently pick between, or zero endpoints found are all reported explicitly (`-v` for detail) rather than producing a spec that looks complete but silently isn't.
-
----
+Specyl parses the code itself: where routes are registered, which middleware guards them, what each handler binds and writes. When it can't work something out, it says so in the spec and in a coverage report instead of guessing. `--strict` turns those gaps into a failing build.
 
 ## Install
 
-Requires Go 1.26.11 or later.
+Go 1.26.11 or later:
 
 ```bash
 go install github.com/devenock/specyl@latest
 ```
 
-The binary lands in `$(go env GOPATH)/bin` (usually `~/go/bin`). Make sure that directory is on your `PATH`.
+The binary goes to `$(go env GOPATH)/bin`, usually `~/go/bin`, which needs to be on your `PATH`.
 
-Prebuilt binaries for Linux, macOS, and Windows (amd64/arm64) are also published on the
-[Releases page](https://github.com/devenock/specyl/releases) for each tagged version.
+Prebuilt binaries for Linux, macOS and Windows are on the [releases page](https://github.com/devenock/specyl/releases). There's also a [Docker image](#docker).
 
----
+## Usage
 
-## Generate docs for your project
-
-Run from your Go project root (the directory that has `go.mod`):
+Run it from the directory that contains `go.mod`:
 
 ```bash
-specyl generate
+specyl generate                                   # asks what to generate
+specyl generate -y --type swagger                 # no prompts
+specyl generate -y --type postman -o ./api-docs   # Postman, custom output dir
+specyl generate ../billing-api -y --type swagger  # another project
 ```
 
-This starts an interactive wizard — choose your doc type, output folder, title, and so on.
+| `--type` | Files written to `--output` (default `./docs`) |
+|---|---|
+| `swagger` | `openapi.yaml`, `openapi.json`, and `index.html` with a bundled Swagger UI that works offline |
+| `postman` | `collection.json` (Collection v2.1). In Postman, use **Import** and pick the file |
 
-**Skip the wizard** (CI, scripts, or if you already know what you want):
+With `swagger`, Specyl then serves the docs on `127.0.0.1` and opens them in your browser. It does this only when run from a terminal. Use `--serve=false` to skip it.
 
-```bash
-specyl generate --no-interactive --type swagger -o ./docs
-specyl generate --no-interactive --type postman -o ./docs
-```
-
-**Point at a project in another directory:**
-
-```bash
-specyl generate /path/to/your-api \
-  --no-interactive --type swagger \
-  -o /path/to/your-api/docs
-```
-
----
-
-## Output
-
-| Type | Files created |
-|------|--------------|
-| `swagger` | `openapi.json`, `openapi.yaml`, `index.html` (Swagger UI) |
-| `postman` | `collection.json` (Postman Collection v2.1) |
-
-**Swagger** — the Swagger UI opens in your browser automatically after generation (pass `-q` or `--serve=false` to skip this). To reopen it later, open `./docs/index.html` directly in your browser.
-
-**Postman** — open Postman, click **Import** in the sidebar, then drag `collection.json` onto the dialog.
-
----
-
-## Coverage
-
-What the analyzer actually detects and emits, checked against the code rather than aspirational:
-
-- [x] Routes registered anywhere in the project — groups and sub-routers passed into functions or methods in other packages, struct fields holding routers, chi `Route`/`Mount`/`With`, gorilla `PathPrefix().Subrouter()` and `.Methods()`, Go 1.22 `net/http` patterns (`"GET /items/{id}"`)
-- [x] Handlers given as functions, methods (`h.Create`), closures, handler factories (`MakeHandler(svc)`) and wrapper middleware
-- [x] Path, query, header and cookie parameters, typed from how they're parsed, in the handler or in a function it passes them to (`strconv.Atoi(c.Query("limit"))` → `integer`, fiber `QueryInt`/`ParamsInt`, gin `DefaultQuery` defaults, `form`/`query` tags on query structs). `Authorization`, `Content-Type` and `Accept` are left to the security scheme and media types, as OpenAPI requires
-- [x] Request bodies — the type a handler binds (`ShouldBindJSON`, `Bind`, `BodyParser`, `json.NewDecoder(r.Body).Decode`), including custom `req.bind(c, &model)` helpers, decode helpers that return the value, and handlers that delegate to another function
-- [x] Non-JSON request bodies — file uploads as `multipart/form-data` (`FormFile`, `MultipartForm`, `*multipart.FileHeader` struct fields, named by their `form` tags), form posts as `application/x-www-form-urlencoded` (`PostForm`, `FormValue`, `ShouldBindWith(&x, binding.Form)`), and XML/YAML binds (`ShouldBindXML`, `xml.NewDecoder(r.Body)`)
-- [x] Responses per status code — `c.JSON(code, …)`, `c.Status(code).JSON(…)`, `c.NoContent`, `echo.NewHTTPError`/`fiber.NewError`, `w.WriteHeader` + `json.NewEncoder(w).Encode`, `http.Error`, go-chi/render, including responses written by helper functions (`respondJSON(w, 201, x)`, `newArticleResponse(a)`)
-- [x] Response content types — JSON, XML, YAML, `text/plain` (`c.String`, `SendString`, `http.Error`, `fmt.Fprintf(w, …)`), `text/html`, files and downloads (`c.File`, `SendFile`, `http.ServeFile` → `application/octet-stream`), and raw writes typed by the `Content-Type` the handler set (`w.Header().Set("Content-Type", "text/csv")`)
-- [x] Response headers — `w.Header().Set`, gin `c.Header`, echo `c.Response().Header().Set`, fiber `c.Set`, attached only to the responses written after them in the same block (a `Location` set before the `201` isn't claimed for the earlier `400`)
-- [x] Reusable schemas under `components/schemas` with `$ref`s (package-qualified names when two packages declare the same type name), map literals typed from their values, unknown shapes left as `{}` rather than guessed
-- [x] Struct tags — `json` (name, `omitempty`, `-`, `,string`), `binding`/`validate` (`required`, `oneof`, `min`/`max`/`len`, `gt`/`gte`/`lt`/`lte`, `email`, `url`, `uuid`, …), swag-style `example`, `enums`, `format`
-- [x] Enums from typed constants (`type Status string` + `const (…)`)
-- [x] Embedded struct fields promoted into the parent schema (including `gorm.Model`)
-- [x] Auth schemes, classified from what the auth middleware's code actually checks — HTTP Bearer (with `bearerFormat: JWT` when it uses a JWT library), HTTP Basic, API keys in a header, query parameter or cookie, and custom `Authorization` schemes such as `Token <jwt>`. When the middleware accepts more than one credential (a header *or* an `access_token` query parameter), each is documented as an alternative. Middleware is found by name (`auth`/`jwt`/`apikey`, or your `auth_middleware` list); see [CONFIGURATION.md](docs/CONFIGURATION.md#auth-middleware-detection)
-- [x] `operationId`, summary (from the handler name) and description (from the handler's doc comment) on every operation
-- [x] Postman: folders per tag, collection-level auth from the most-used scheme (bearer, basic or API key; other schemes set per request, public requests opt out), `:param` path variables, header parameters, form-data/urlencoded bodies with file fields, example request bodies and saved example responses with their headers
-- [x] Common external types — `time.Time`, `time.Duration`, `uuid.UUID`, `json.RawMessage`, `json.Number`, `decimal.Decimal`, mongo `ObjectID`, `gorm.DeletedAt` and `database/sql`'s `Null*` types resolve to their real JSON shape (checked against `encoding/json`'s actual output — `sql.NullString` has no custom `MarshalJSON`, so it's really `{"String":...,"Valid":...}`)
-- [ ] OAuth2 as its own scheme — protected routes are documented as Bearer, which is what an OAuth2 resource server receives. The authorization/token URLs and scopes an OAuth2 scheme needs aren't in a server's routing code, so this will come as schemes you declare in `.specyl.yaml`
-- [ ] Other types from outside the scanned project (a third-party library type not listed above, a separate internal module) are documented as `{}` (any JSON value)
-
-**Nothing is invented.** When something can't be inferred, the spec says so instead of guessing: an operation whose success response couldn't be traced gets a `200` described as "Response shape could not be inferred", and every such endpoint is listed in the coverage report printed after generation:
+Every run is a full scan, so the output always matches the code as it is now. Each run also prints a coverage line:
 
 ```
 📋 Coverage: 24/26 endpoints fully inferred
    ⚠️  GET /api/v1/export (ExportCSV): success response shape could not be inferred
 ```
 
-Use `--strict` to turn that report into a failing exit code.
+### Flags
 
-Found a pattern that isn't covered? [Open an issue](https://github.com/devenock/specyl/issues) — new patterns belong in the analyzer, not worked around.
-
----
-
-## Applying it to your Go project
-
-Your project does not need any changes — the tool reads your existing route definitions.
-
-**Recommended layout:**
-
-```
-my-go-api/
-├── go.mod
-├── main.go
-├── handlers/
-├── .specyl.yaml   ← optional config (see below)
-└── docs/              ← generated output
-```
-
-**Optional `Makefile` target** so the whole team runs the same command:
-
-```makefile
-docs:
-	specyl generate --no-interactive --type swagger -o ./docs
-```
-
-**Optional config file** — run `specyl init` inside your project to create `.specyl.yaml`. Commit it so everyone shares the same defaults (output dir, title, framework, etc.). In interactive mode, doc type and framework are skipped entirely once set in the file; title, version, base path, and output directory are still prompted but pre-filled with the file's value — press Enter to accept it. Use `--no-interactive` to skip all prompts and use the file (plus flags/env) as-is.
-
----
-
-## Key flags
-
-| Flag | What it does |
-|------|-------------|
+| Flag | |
+|---|---|
 | `-t, --type` | `swagger` or `postman` |
 | `-o, --output` | Output directory (default `./docs`) |
-| `-f, --framework` | Force framework: `gin` `echo` `fiber` `gorilla` `chi` |
-| `-y, --no-interactive` | No prompts — required for CI |
-| `--dry-run` | Show what would be generated (and the coverage report) without writing files |
-| `--check` | Write nothing; exit `3` if the files in `--output` are missing or out of date — for CI |
+| `-y, --no-interactive` | Never prompt; use flags, env and config only |
+| `-f, --framework` | `gin`, `echo`, `fiber`, `gorilla` or `chi`, when auto-detection can't decide |
+| `--check` | Write nothing; exit `3` if the files in `--output` are missing or out of date |
 | `--strict` | Exit `3` if any endpoint's handler or success response couldn't be inferred |
-| `--serve` | Serve the Swagger UI (on the app's own detected port when found, else `8765`) and open it in your browser after generating (default `true`; pass `--serve=false` to skip) |
-| `--skip-build-check` | Skip the `go vet ./...` pre-flight check (see below) |
-| `--required-by-default` | Mark every struct field required unless it has `json:",omitempty"` (default: only `binding`/`validate:"required"` tags count) |
-| `--tags` | Filter endpoints by tag: `users` includes only that tag, `!internal` excludes it (comma-separated, mixable) |
+| `--dry-run` | Print what would be generated, including coverage, without writing |
+| `--tags` | Keep only these tags (`users`) or drop them (`!internal`), comma-separated |
+| `--exclude` | Directory names to skip. Replaces the default list: `vendor`, `node_modules`, `.git`, `test`, `tests` |
+| `--required-by-default` | Treat every field without `omitempty` as required, not just those tagged `required` |
+| `--title`, `--version`, `--description`, `--base-path` | Spec metadata. The title defaults to the `go.mod` module name |
+| `--serve` | Preview the Swagger UI after generating (default `true`) |
+| `--write-annotations` | Also write swag-style `// @...` comments above each handler, if you want to move to swag |
+| `--skip-build-check` | Don't run `go vet ./...` first. The check only warns and never blocks generation |
+| `--show-config` | Print the merged configuration and exit |
+| `-v`, `-q` | More detail, or only errors |
 
-Full reference: `specyl generate --help`
+Run `specyl generate --help` for the full list.
 
-**Keep committed docs in sync (CI):**
+## What it detects
+
+**Routes**
+- Groups and sub-routers, including ones passed into functions in other packages or stored in struct fields
+- chi `Route`/`Mount`/`With`, gorilla `PathPrefix().Subrouter()` and `.Methods()`, and Go 1.22 `net/http` patterns such as `"GET /items/{id}"`
+- Handlers written as functions, methods, closures, handler factories or wrapped in middleware
+
+**Parameters**
+- Path, query, header and cookie parameters, typed by how the code parses them. For example, `strconv.Atoi(c.Query("limit"))` gives an `integer`. The same applies when the value is passed to another function in the project
+- fiber `QueryInt`/`ParamsInt`, gin `DefaultQuery` defaults, and `form`/`query` tags on structs
+- `Authorization`, `Content-Type` and `Accept` are left out, because OpenAPI describes them through security schemes and media types
+
+**Request bodies**
+- Whatever the handler binds: `ShouldBindJSON`, `Bind`, `BodyParser`, `json.NewDecoder(r.Body).Decode`
+- Project helpers such as `req.bind(c, &v)`, and handlers that delegate to another function
+- File uploads as `multipart/form-data`, forms as `application/x-www-form-urlencoded`, and XML and YAML bodies
+
+**Responses**
+- Every status code a handler can return, from `c.JSON`, `c.Status(...).JSON`, `echo.NewHTTPError`, `fiber.NewError`, `w.WriteHeader` with an encoder, `http.Error`, go-chi/render, and project helpers like `respondJSON(w, 201, x)`
+- Content type: JSON, XML, YAML, plain text, HTML, files, or whatever `Content-Type` the handler sets before writing
+- Response headers (`Location`, `X-Total-Count`, …), attached only to the responses written after them
+
+**Schemas**
+- Shared schemas under `components/schemas` with `$ref`s. Names are package-qualified only when two packages use the same type name
+- `json`, `binding`/`validate` (`required`, `oneof`, `min`/`max`, `email`, `uuid`, …), `example`, `enums` and `format` tags
+- Enums from typed constants, embedded structs (including `gorm.Model`), and map literals typed from their values
+- `time.Time`, `uuid.UUID`, `decimal.Decimal`, `json.RawMessage`, mongo `ObjectID`, `gorm.DeletedAt` and `sql.Null*` serialised the way `encoding/json` actually writes them
+
+**Auth**
+- Auth middleware is found by name (`auth`, `jwt`, `apikey`, or your own [`auth_middleware`](docs/CONFIGURATION.md#auth-middleware) list)
+- The scheme comes from what that middleware's code checks:
+  - Bearer, marked `JWT` when it uses a JWT library
+  - Basic
+  - an API key in a header, query parameter or cookie
+  - a custom `Authorization` prefix such as `Token <jwt>`
+- If the middleware accepts more than one credential, each is listed as an alternative
+
+**Postman**
+- Folders per tag and `:param` path variables
+- Collection-level auth from the most common scheme
+- Form and file bodies, and example requests and responses
+
+**Not yet supported**
+- OAuth2 as its own scheme. Routes protected by OAuth2 are documented as Bearer, which is what the server receives. The token URLs and scopes OAuth2 needs aren't in the server's code, so they will come from `.specyl.yaml`
+- Types from modules outside the scanned project, other than those listed above, show up as `{}`
+
+If Specyl misses a pattern your code uses, please [open an issue](https://github.com/devenock/specyl/issues) with a small example.
+
+## Using it in CI
+
+Commit the generated docs, then fail the build when they're out of date or incomplete:
 
 ```yaml
-- run: specyl generate -y --type swagger -o ./docs --check --skip-build-check
+- run: go install github.com/devenock/specyl@latest
+- run: specyl generate -y --type swagger --check --strict --skip-build-check
 ```
 
-`--check` renders the docs in memory and compares them byte-for-byte with what's in `./docs`, so a pull request that adds an endpoint without regenerating the docs fails. Exit codes: `0` success · `1` usage/config error · `2` runtime error · `3` `--check` found stale docs or `--strict` found gaps.
+`--check` renders the docs in memory and compares them byte for byte with `./docs`.
 
----
+Exit codes:
 
-## Build check
+| Code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | Usage or configuration error |
+| `2` | Runtime error |
+| `3` | `--check` or `--strict` failed |
 
-Before analyzing, `generate` runs `go vet ./...` against the target project as a pre-flight check. It's purely advisory — a project that fails it still gets docs generated from whatever the AST parser can recover, but you get a warning up front that the result may be incomplete, rather than silently missing routes with no explanation:
+## Configuration
 
+`specyl init` writes a commented `.specyl.yaml` to the current directory and fills in the framework from `go.mod`:
+
+```yaml
+type: swagger
+output: ./docs
+title: Billing API
+version: 1.4.0
+servers:
+  - url: https://api.example.com
+auth_middleware:   # optional: exact names, replaces the name heuristic
+  - requireSession
 ```
-⚠️  This project does not currently pass `go vet ./...` —
-   generated docs may be incomplete or incorrect.
-   Run with -v for details, or pass --skip-build-check to suppress this check.
-```
 
-Pass `--skip-build-check` to disable it (e.g. running against a branch mid-refactor in CI). It also skips itself automatically wherever the `go` toolchain isn't on `PATH` — including this project's own Docker runtime image, which ships as a slim `alpine` base with just the compiled binary and no Go toolchain.
+Settings are merged in this order, later ones winning:
 
----
+1. `.specyl.yaml`
+2. `SPECYL_*` environment variables
+3. Flags
+
+See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for every key.
 
 ## Docker
 
-No Go installation needed. Pull the published image:
-
 ```bash
-docker run --rm \
-  -v "$(pwd)":/workspace \
-  -w /workspace \
-  ghcr.io/devenock/specyl:latest generate --no-interactive --type swagger -o ./docs
+docker run --rm -v "$PWD":/workspace -w /workspace \
+  ghcr.io/devenock/specyl:latest generate -y --type swagger
 ```
 
-Or build it yourself from source:
-
-```bash
-docker build -t specyl .
-docker run --rm \
-  -v "$(pwd)":/workspace \
-  -w /workspace \
-  specyl generate --no-interactive --type swagger -o ./docs
-```
-
-The container runs as a non-root user. If the generated files come out owned by
-a UID your host user can't write to, add `--user "$(id -u):$(id -g)"` to the
-`docker run` command above.
-
----
+The image runs as a non-root user. If the files it writes end up with the wrong owner, add `--user "$(id -u):$(id -g)"`. The image has no Go toolchain, so the `go vet` pre-flight check is skipped.
 
 ## Troubleshooting
 
-**No endpoints found** — pass `--framework` explicitly or run with `-v` (verbose) to see what the analyzer is reading.
+- **`specyl: command not found`**: add `$(go env GOPATH)/bin` to your `PATH`.
+- **No endpoints found**: run with `-v` to see which framework was picked and which files were read. Pass `--framework` if detection is wrong.
+- **Config ignored**: `.specyl.yaml` has to be in the directory you run from, or passed with `--config`. `--show-config` prints what was loaded.
 
-**Config not picked up** — ensure `.specyl.yaml` is in the directory you are running the command from, or run `--show-config` to inspect the effective config.
-
-**Prompts appearing in CI** — always pass `-y` (`--no-interactive`) and `--type` in CI pipelines.
-
-Full troubleshooting guide: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
-
----
+There's more in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). MIT licensed.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md). MIT licensed.

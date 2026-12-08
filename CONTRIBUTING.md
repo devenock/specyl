@@ -1,70 +1,71 @@
-# Contributing to specyl
+# Contributing
 
-Thank you for considering contributing. This document explains how to get set up and submit changes.
+Bug reports, missed patterns, doc fixes and code are all welcome. By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Code of conduct
+## Reporting a missed pattern
 
-By participating, you agree to uphold our [Code of Conduct](CODE_OF_CONDUCT.md).
+When Specyl documents something wrong or misses a route, the most useful report is a small handler or router setup that reproduces it. Include the output you expected, and say which framework and version you use. The bug is almost always in the analyzer, so a minimal example is enough for us to work from.
 
-## How to contribute
+## Setup
 
-- **Bug reports and feature requests** – Open an issue. Describe the problem or idea and, for bugs, include steps to reproduce and your environment (Go version, OS).
-- **Documentation** – Fixes and improvements to README, docs, or the web UI are welcome. Open an issue or a pull request.
-- **Code** – Follow the steps below to propose a change.
+You need Go 1.26.11 or later.
 
-## Development setup
+```bash
+git clone https://github.com/devenock/specyl.git
+cd specyl
+make build          # ./bin/specyl
+make test
+./bin/specyl generate examples/ecommerce-gin -y --type swagger -o /tmp/docs
+```
 
-1. **Fork and clone** the repository.
-2. **Prerequisites:** Go 1.26 or later.
-3. **Build and test:**
-   ```bash
-   cd specyl
-   make build
-   make test
-   ```
-4. **Run locally:** `./bin/specyl generate --help` or `make run` (runs generate in the project directory). Build outputs are written to `./bin/`.
+## Layout
 
-## Project layout
+| Path | What's there |
+|---|---|
+| `main.go`, `cmd/` | Cobra commands: `generate`, `init`, config loading, exit codes, the Swagger preview server and the Postman import hint |
+| `pkg/analyzer/` | Everything that reads the target project: framework detection, the project-wide index, route flow, handler, request, response and auth inference, and the `go vet` pre-flight check |
+| `pkg/generator/` | Turns an `APISpec` into OpenAPI (YAML, JSON, Swagger UI) or a Postman collection, plus `--check` diffing |
+| `pkg/models/` | The `APISpec` types shared by the analyzer and generators |
+| `pkg/config/` | Config validation, including the output-path guard |
+| `internal/projectfs/` | Reads and writes confined to a directory through `os.Root` |
+| `internal/annotations/` | `--write-annotations` |
+| `internal/prompt/` | Interactive prompts |
+| `examples/` | Five sample APIs, one per framework, that double as golden-test fixtures |
+| `docs/`, `web/` | User docs and the GitHub Pages site |
 
-- `cmd/` – CLI commands (Cobra): `root.go` (root command, config loading), `generate.go`, `init.go`, `postman.go` (one file per subcommand/concern).
-- `pkg/analyzer/` – Code analysis (framework detection, route/schema parsing).
-- `pkg/generator/` – Output generators (Swagger/OpenAPI, Postman).
-- `pkg/models/` – Shared data structures.
-- `pkg/config/` – Configuration and validation.
-- `pkg/postman/` – Postman API client and credentials/cache management.
-- `internal/prompt/` – Interactive prompts.
-- `internal/annotations/` – `--write-annotations`: writes swag comment blocks to handler source.
-- `docs/` – User docs (CONFIGURATION, TROUBLESHOOTING).
-- `web/` – Landing/docs pages (`index.html`, `docs.html`) — not part of the CLI itself.
+## Tests
 
-## Submitting changes
+- `go test ./...` runs everything. CI also runs with `-race`.
+- `pkg/generator/golden_test.go` generates docs for every project in `examples/` and compares the result with `pkg/generator/testdata/golden/`. If you change the output on purpose, regenerate the goldens and review the diff as part of your change:
 
-1. **Create a branch** from `main` (e.g. `feature/add-xyz` or `fix/issue-123`).
-2. **Make your changes** – Keep commits focused and messages clear.
-3. **Run tests:** `make test`. Ensure the project still builds: `make build`.
-4. **Open a pull request** against `main`. Describe what you changed and why; reference any issue.
-5. **Review** – Address feedback. Maintainers may request edits before merging.
+  ```bash
+  go test ./pkg/generator -run Golden -update
+  ```
 
-## Code and style
+- To teach the analyzer a new pattern, add a test with a small inline project next to the existing ones in `pkg/analyzer`. If the pattern is common, also add it to one of the examples.
 
-- Write clear, idiomatic Go. Follow standard formatting (`gofmt` / `goimports`).
-- New public APIs should have a short doc comment.
-- Prefer small, reviewable PRs. For large features, consider opening an issue first to discuss.
+## Before opening a pull request
 
-## Releases (maintainers)
+CI runs these, so running them locally saves a round trip:
 
-Releases are automatic: `.github/workflows/auto-release.yml` runs after CI passes
-on `main` (i.e. after every merged PR) and pushes a new tag one patch version above
-the latest existing one (`v0.1.0` → `v0.1.1`). That tag push is what triggers
-`.github/workflows/release.yml`, which runs GoReleaser (`.goreleaser.yaml`) to build
-Linux/macOS/Windows binaries, publish them to GitHub Releases, and embed the version
-so `specyl --version` reports it (`docker.yml` also publishes a matching image).
-No manual tagging needed for routine merges — for a minor/major bump instead, push
-that tag yourself before merging the PR that warrants it; the workflow only ever
-bumps the patch component. Validate the GoReleaser config locally with
-`goreleaser check`, or dry-run a full build without publishing via
-`goreleaser release --snapshot --clean`.
+```bash
+gofmt -l cmd pkg internal main.go
+go vet ./...
+go test -race ./...
+golangci-lint run                                   # v2.13.2
+gosec -exclude=G204,G301,G304,G306 ./...
+govulncheck ./...
+```
 
-## Questions
+Keep pull requests focused, and explain what changed and why. For larger changes, open an issue first so we can agree on the approach.
 
-If something is unclear, open an issue with the question so others can benefit from the answer.
+## Style
+
+- Standard `gofmt` Go.
+- Exported identifiers get a doc comment.
+- Write other comments only to explain why, not to restate what the code does.
+- Specyl doesn't guess. If something can't be inferred, leave it unknown and report it in the coverage report rather than inventing a plausible value.
+
+## Releases
+
+Every merge to `main` that passes CI gets a new patch tag (`auto-release.yml`). The tag triggers GoReleaser (`release.yml`), which publishes binaries, and `docker.yml`, which publishes the image. For a minor or major bump, push the tag yourself before merging. `goreleaser release --snapshot --clean` tests a release locally.

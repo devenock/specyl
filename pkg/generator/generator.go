@@ -21,7 +21,7 @@ type Generator interface {
 	Generate(spec *models.APISpec) error
 }
 
-// NewGenerator creates a new generator based on the documentation type
+// NewGenerator returns the generator for cfg.DocType.
 func NewGenerator(docType string, cfg *config.Config) (Generator, error) {
 	switch docType {
 	case "swagger":

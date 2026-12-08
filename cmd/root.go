@@ -62,7 +62,6 @@ generates API documentation as Swagger/OpenAPI or a Postman Collection.`,
 func init() {
 	cobra.OnInitialize(initConfig)
 
-	// Persistent flags
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default is .specyl.yaml)")
 	rootCmd.PersistentFlags().BoolP("verbose", "v", false, "verbose output")
 	rootCmd.PersistentFlags().BoolP("quiet", "q", false, "suppress progress output (errors still printed to stderr)")

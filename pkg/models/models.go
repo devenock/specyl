@@ -1,6 +1,7 @@
+// Package models holds the API description the analyzer produces and the generators render.
 package models
 
-// APISpec represents the complete API specification
+// APISpec is everything the analyzer learned about one project.
 type APISpec struct {
 	Title       string            `json:"title" yaml:"title"`
 	Version     string            `json:"version" yaml:"version"`
@@ -10,19 +11,21 @@ type APISpec struct {
 	Endpoints   []Endpoint        `json:"endpoints" yaml:"endpoints"`
 	Models      map[string]Schema `json:"models" yaml:"models"`
 
-	// SecuritySchemes are the auth schemes endpoints reference by name in Endpoint.Security.
+	// SecuritySchemes are keyed by the names that Endpoint.Security refers to.
 	SecuritySchemes map[string]SecurityScheme `json:"securitySchemes,omitempty" yaml:"securitySchemes,omitempty"`
 
+	// TypePackageName maps a schema name to the package that declares it, for
+	// --write-annotations, which has to write package-qualified type names.
 	TypePackageName map[string]string `json:"-" yaml:"-"`
 }
 
-// server represent an API server
+// Server is an entry in the OpenAPI servers list.
 type Server struct {
 	URL         string `json:"url" yaml:"url"`
 	Description string `json:"description" yaml:"description"`
 }
 
-// endpoint represent a single API endpoint
+// Endpoint is one method on one path.
 type Endpoint struct {
 	Path        string                `json:"path" yaml:"path"`
 	Method      string                `json:"method" yaml:"method"`
@@ -35,14 +38,14 @@ type Endpoint struct {
 	Responses   map[int]Response      `json:"responses" yaml:"responses"`
 	Security    []map[string][]string `json:"security,omitempty" yaml:"security,omitempty"`
 
-	SourceFile     string `json:"-" yaml:"-"`
-	HandlerName    string `json:"-" yaml:"-"`
-	HandlerPackage string `json:"-" yaml:"-"`
-
+	// Where the handler lives, for --write-annotations and the coverage report.
+	SourceFile      string `json:"-" yaml:"-"`
+	HandlerName     string `json:"-" yaml:"-"`
+	HandlerPackage  string `json:"-" yaml:"-"`
 	RequestTypeName string `json:"-" yaml:"-"`
 }
 
-// parameter represent an API parameter
+// Parameter is a path, query, header or cookie parameter.
 type Parameter struct {
 	Name        string      `json:"name" yaml:"name"`
 	In          string      `json:"in" yaml:"in"`
@@ -52,33 +55,33 @@ type Parameter struct {
 	Example     interface{} `json:"example,omitempty" yaml:"example,omitempty"`
 }
 
-// requestBody represent a request body/payload
+// RequestBody lists the accepted media types and their schemas.
 type RequestBody struct {
 	Description string             `json:"description" yaml:"description"`
 	Required    bool               `json:"required" yaml:"required"`
 	Content     map[string]Content `json:"content" yaml:"content"`
 }
 
-// content represents content with a schema
+// Content is the schema for one media type.
 type Content struct {
 	Schema  Schema      `json:"schema" yaml:"schema"`
 	Example interface{} `json:"example,omitempty" yaml:"example,omitempty"`
 }
 
-// response represents API response
+// Response is what one status code returns.
 type Response struct {
 	Description string             `json:"description" yaml:"description"`
 	Content     map[string]Content `json:"content,omitempty" yaml:"content,omitempty"`
 	Headers     map[string]Header  `json:"headers,omitempty" yaml:"headers,omitempty"`
 }
 
-// header represent a response header
+// Header is a response header.
 type Header struct {
 	Description string `json:"description" yaml:"description"`
 	Schema      Schema `json:"schema" yaml:"schema"`
 }
 
-// schema represent a data schema
+// Schema is a subset of the OpenAPI 3.0 schema object.
 type Schema struct {
 	Type                 string            `json:"type" yaml:"type"`
 	Format               string            `json:"format,omitempty" yaml:"format,omitempty"`
@@ -102,7 +105,7 @@ type Schema struct {
 	MaxItems             *int              `json:"maxItems,omitempty" yaml:"maxItems,omitempty"`
 }
 
-// SecurityScheme describes how a protected endpoint authenticates (OpenAPI 3.0 securityScheme).
+// SecurityScheme is an OpenAPI 3.0 security scheme.
 type SecurityScheme struct {
 	Type         string `json:"type" yaml:"type"`                                     // "http" or "apiKey"
 	Scheme       string `json:"scheme,omitempty" yaml:"scheme,omitempty"`             // http: "bearer" or "basic"
@@ -116,7 +119,7 @@ type SecurityScheme struct {
 	ValuePrefix string `json:"-" yaml:"-"`
 }
 
-// FrameWorkType represents supported frameworks
+// FrameWorkType names a supported router.
 type FrameWorkType string
 
 const (
@@ -128,7 +131,7 @@ const (
 	FrameWorkUnknown FrameWorkType = "unknown"
 )
 
-// DocType represents documentation types
+// DocType is an output format.
 type DocType string
 
 const (
