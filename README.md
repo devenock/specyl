@@ -36,7 +36,7 @@ One consequence of that: because there's nothing to keep in sync, docs stay accu
 
 ## Install
 
-Requires Go 1.26.8 or later.
+Requires Go 1.26.11 or later.
 
 ```bash
 go install github.com/devenock/specyl@latest
@@ -93,21 +93,33 @@ specyl generate /path/to/your-api \
 
 What the analyzer actually detects and emits, checked against the code rather than aspirational:
 
-- [x] Paths, operations, path and query parameters
-- [x] Request bodies — JSON binding calls (`ShouldBindJSON`, `BodyParser`, `Decode`, and common project-specific wrapper names matched by hint)
-- [x] Response bodies — JSON responses across Gin/Echo/Fiber/Gorilla Mux/Chi/net/http response patterns
-- [x] Bearer auth detection — marks a route `security: [BearerAuth]` when its middleware looks like auth (or matches your configured `auth_middleware` list)
-- [x] Struct tags — `json` (name, `omitempty`, `-` to exclude), `binding:"required"` / `validate:"required"`
-- [x] Embedded struct fields promoted into the parent schema
-- [x] Tags for Swagger UI grouping, derived from the path
-- [x] OpenAPI 3.0.3 and Postman Collection v2.1 output
-- [ ] Header parameters — not extracted
-- [ ] Non-JSON content types — request/response bodies are always modeled as `application/json`; no multipart/form-data, XML, or plain text
-- [ ] Auth schemes other than Bearer — no API Key, Basic Auth, or OAuth2 security scheme detection
-- [ ] Enums, example values, response headers — the schema model has fields for all three (so output stays forward-compatible), but nothing in the analyzer populates them yet
-- [x] Common external types — `time.Time`, `time.Duration`, `uuid.UUID` ([google/uuid](https://github.com/google/uuid)), and `database/sql`'s `Null*` types resolve to their real, verified JSON shape (checked against `encoding/json`'s actual output, not assumed — `sql.NullString` looks like it should marshal as a plain string, but it has no custom `MarshalJSON`, so it's really `{"String":...,"Valid":...}`)
-- [ ] Any other type from outside the scanned project (a third-party library type not in the list above, a shared internal module, etc.) resolves to an empty `object` with no fields
-- [ ] File uploads (`multipart/form-data`) — not detected
+- [x] Routes registered anywhere in the project — groups and sub-routers passed into functions or methods in other packages, struct fields holding routers, chi `Route`/`Mount`/`With`, gorilla `PathPrefix().Subrouter()` and `.Methods()`, Go 1.22 `net/http` patterns (`"GET /items/{id}"`)
+- [x] Handlers given as functions, methods (`h.Create`), closures, handler factories (`MakeHandler(svc)`) and wrapper middleware
+- [x] Path, query, header and cookie parameters, typed from how they're parsed, in the handler or in a function it passes them to (`strconv.Atoi(c.Query("limit"))` → `integer`, fiber `QueryInt`/`ParamsInt`, gin `DefaultQuery` defaults, `form`/`query` tags on query structs). `Authorization`, `Content-Type` and `Accept` are left to the security scheme and media types, as OpenAPI requires
+- [x] Request bodies — the type a handler binds (`ShouldBindJSON`, `Bind`, `BodyParser`, `json.NewDecoder(r.Body).Decode`), including custom `req.bind(c, &model)` helpers, decode helpers that return the value, and handlers that delegate to another function
+- [x] Non-JSON request bodies — file uploads as `multipart/form-data` (`FormFile`, `MultipartForm`, `*multipart.FileHeader` struct fields, named by their `form` tags), form posts as `application/x-www-form-urlencoded` (`PostForm`, `FormValue`, `ShouldBindWith(&x, binding.Form)`), and XML/YAML binds (`ShouldBindXML`, `xml.NewDecoder(r.Body)`)
+- [x] Responses per status code — `c.JSON(code, …)`, `c.Status(code).JSON(…)`, `c.NoContent`, `echo.NewHTTPError`/`fiber.NewError`, `w.WriteHeader` + `json.NewEncoder(w).Encode`, `http.Error`, go-chi/render, including responses written by helper functions (`respondJSON(w, 201, x)`, `newArticleResponse(a)`)
+- [x] Response content types — JSON, XML, YAML, `text/plain` (`c.String`, `SendString`, `http.Error`, `fmt.Fprintf(w, …)`), `text/html`, files and downloads (`c.File`, `SendFile`, `http.ServeFile` → `application/octet-stream`), and raw writes typed by the `Content-Type` the handler set (`w.Header().Set("Content-Type", "text/csv")`)
+- [x] Response headers — `w.Header().Set`, gin `c.Header`, echo `c.Response().Header().Set`, fiber `c.Set`, attached only to the responses written after them in the same block (a `Location` set before the `201` isn't claimed for the earlier `400`)
+- [x] Reusable schemas under `components/schemas` with `$ref`s (package-qualified names when two packages declare the same type name), map literals typed from their values, unknown shapes left as `{}` rather than guessed
+- [x] Struct tags — `json` (name, `omitempty`, `-`, `,string`), `binding`/`validate` (`required`, `oneof`, `min`/`max`/`len`, `gt`/`gte`/`lt`/`lte`, `email`, `url`, `uuid`, …), swag-style `example`, `enums`, `format`
+- [x] Enums from typed constants (`type Status string` + `const (…)`)
+- [x] Embedded struct fields promoted into the parent schema (including `gorm.Model`)
+- [x] Auth schemes, classified from what the auth middleware's code actually checks — HTTP Bearer (with `bearerFormat: JWT` when it uses a JWT library), HTTP Basic, API keys in a header, query parameter or cookie, and custom `Authorization` schemes such as `Token <jwt>`. When the middleware accepts more than one credential (a header *or* an `access_token` query parameter), each is documented as an alternative. Middleware is found by name (`auth`/`jwt`/`apikey`, or your `auth_middleware` list); see [CONFIGURATION.md](docs/CONFIGURATION.md#auth-middleware-detection)
+- [x] `operationId`, summary (from the handler name) and description (from the handler's doc comment) on every operation
+- [x] Postman: folders per tag, collection-level auth from the most-used scheme (bearer, basic or API key; other schemes set per request, public requests opt out), `:param` path variables, header parameters, form-data/urlencoded bodies with file fields, example request bodies and saved example responses with their headers
+- [x] Common external types — `time.Time`, `time.Duration`, `uuid.UUID`, `json.RawMessage`, `json.Number`, `decimal.Decimal`, mongo `ObjectID`, `gorm.DeletedAt` and `database/sql`'s `Null*` types resolve to their real JSON shape (checked against `encoding/json`'s actual output — `sql.NullString` has no custom `MarshalJSON`, so it's really `{"String":...,"Valid":...}`)
+- [ ] OAuth2 as its own scheme — protected routes are documented as Bearer, which is what an OAuth2 resource server receives. The authorization/token URLs and scopes an OAuth2 scheme needs aren't in a server's routing code, so this will come as schemes you declare in `.specyl.yaml`
+- [ ] Other types from outside the scanned project (a third-party library type not listed above, a separate internal module) are documented as `{}` (any JSON value)
+
+**Nothing is invented.** When something can't be inferred, the spec says so instead of guessing: an operation whose success response couldn't be traced gets a `200` described as "Response shape could not be inferred", and every such endpoint is listed in the coverage report printed after generation:
+
+```
+📋 Coverage: 24/26 endpoints fully inferred
+   ⚠️  GET /api/v1/export (ExportCSV): success response shape could not be inferred
+```
+
+Use `--strict` to turn that report into a failing exit code.
 
 Found a pattern that isn't covered? [Open an issue](https://github.com/devenock/specyl/issues) — new patterns belong in the analyzer, not worked around.
 
@@ -147,13 +159,23 @@ docs:
 | `-o, --output` | Output directory (default `./docs`) |
 | `-f, --framework` | Force framework: `gin` `echo` `fiber` `gorilla` `chi` |
 | `-y, --no-interactive` | No prompts — required for CI |
-| `--dry-run` | Show what would be generated without writing files |
+| `--dry-run` | Show what would be generated (and the coverage report) without writing files |
+| `--check` | Write nothing; exit `3` if the files in `--output` are missing or out of date — for CI |
+| `--strict` | Exit `3` if any endpoint's handler or success response couldn't be inferred |
 | `--serve` | Serve the Swagger UI (on the app's own detected port when found, else `8765`) and open it in your browser after generating (default `true`; pass `--serve=false` to skip) |
 | `--skip-build-check` | Skip the `go vet ./...` pre-flight check (see below) |
 | `--required-by-default` | Mark every struct field required unless it has `json:",omitempty"` (default: only `binding`/`validate:"required"` tags count) |
 | `--tags` | Filter endpoints by tag: `users` includes only that tag, `!internal` excludes it (comma-separated, mixable) |
 
 Full reference: `specyl generate --help`
+
+**Keep committed docs in sync (CI):**
+
+```yaml
+- run: specyl generate -y --type swagger -o ./docs --check --skip-build-check
+```
+
+`--check` renders the docs in memory and compares them byte-for-byte with what's in `./docs`, so a pull request that adds an endpoint without regenerating the docs fails. Exit codes: `0` success · `1` usage/config error · `2` runtime error · `3` `--check` found stale docs or `--strict` found gaps.
 
 ---
 

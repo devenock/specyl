@@ -70,7 +70,17 @@ specyl generate --no-interactive --type swagger -o ./docs
 
 Both `--no-interactive` (or `-y`) and `--type` are required — without `--type` the CLI still needs to ask which format to generate.
 
-**Exit codes:** `0` success · `1` validation/usage error · `2` runtime error.
+**Exit codes:** `0` success · `1` validation/usage error · `2` runtime error · `3` `--check` found out-of-date docs, or `--strict` found endpoints that aren't fully documented.
+
+## "Response shape could not be inferred"
+
+specyl doesn't guess. When it can't trace what a handler writes on success, the operation gets a `200` with that description and an untyped (`{}`) schema, and the endpoint is listed in the coverage report printed after generation (`--dry-run` prints it too). Common causes:
+
+- the response is written through an interface or a function value the analyzer can't resolve statically
+- the body is built from a type declared outside the scanned module (documented as `{}`)
+- the handler streams or writes raw bytes (`w.Write`, `c.Data`, `c.Stream`)
+
+Run with `-v` to see every gap; pass `--strict` in CI to fail the build on any of them.
 
 ## Quiet and verbose modes
 

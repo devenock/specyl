@@ -476,7 +476,7 @@ func (c *Controller) ShowAccount(ctx *gin.Context) {</code></pre>
       <!-- Install -->
       <div class="section" id="install">
         <h2>Install</h2>
-        <p>Requires Go 1.26.8+. The binary is installed to <code>$(go env GOPATH)/bin</code> — usually <code>~/go/bin</code>. Make sure that directory is on your <code>PATH</code>.</p>
+        <p>Requires Go 1.26.11+. The binary is installed to <code>$(go env GOPATH)/bin</code> — usually <code>~/go/bin</code>. Make sure that directory is on your <code>PATH</code>.</p>
         <div class="code-block">
           <pre><code><span class="c"># Add to ~/.zshrc or ~/.bashrc if needed</span>
 export PATH="$PATH:$(go env GOPATH)/bin"</code></pre>
@@ -540,7 +540,7 @@ specyl generate --no-interactive --type postman -o ./docs</code></pre>
           </table>
         </div>
         <p><strong>Swagger</strong> — after generating, a local preview server starts automatically (bound to <code>127.0.0.1</code> only — never exposed to your network) and opens <code>index.html</code> in your browser. Pass <code>-q</code>/<code>--quiet</code> in CI or scripts to skip this. The Swagger UI assets are vendored into the binary and written alongside your docs, so the page works fully offline — no CDN calls, nothing to break if you view it later without a network connection. To reopen it later, open <code>./docs/index.html</code> directly in your browser.</p>
-        <p><strong>Postman</strong> — open Postman, click <strong>Import</strong> in the sidebar, and drag <code>collection.json</code> onto the dialog. Endpoints are organized into folders by tag, with example request bodies and bearer auth pre-wired.</p>
+        <p><strong>Postman</strong> — open Postman, click <strong>Import</strong> in the sidebar, and drag <code>collection.json</code> onto the dialog. Endpoints are organized into folders by tag, with example request bodies, saved example responses and the detected auth scheme pre-wired.</p>
       </div>
 
       <hr class="section-rule">
@@ -552,25 +552,30 @@ specyl generate --no-interactive --type postman -o ./docs</code></pre>
 
         <h3 id="coverage-supported">Supported</h3>
         <ul>
-          <li>Paths, operations, path and query parameters</li>
-          <li>Request bodies — JSON binding calls (<code>ShouldBindJSON</code>, <code>BodyParser</code>, <code>Decode</code>, and common project-specific wrapper names matched by hint)</li>
-          <li>Response bodies — JSON responses across Gin/Echo/Fiber/Gorilla Mux/Chi/net/http response patterns</li>
-          <li>Bearer auth detection — marks a route <code>security: [BearerAuth]</code> when its middleware looks like auth (or matches your configured <code>auth_middleware</code> list)</li>
-          <li>Struct tags — <code>json</code> (name, <code>omitempty</code>, <code>-</code> to exclude), <code>binding:"required"</code> / <code>validate:"required"</code></li>
-          <li>Embedded struct fields promoted into the parent schema</li>
-          <li>Tags for Swagger UI grouping, derived from the path</li>
-          <li>OpenAPI 3.0.3 and Postman Collection v2.1 output</li>
-          <li>Common external types — <code>time.Time</code>, <code>time.Duration</code>, <code>uuid.UUID</code> (<a href="https://github.com/google/uuid" target="_blank" rel="noopener">google/uuid</a>), and <code>database/sql</code>'s <code>Null*</code> types resolve to their real, verified JSON shape (checked against <code>encoding/json</code>'s actual output, not assumed — <code>sql.NullString</code> looks like it should marshal as a plain string, but it has no custom <code>MarshalJSON</code>, so it's really <code>{"String":...,"Valid":...}</code>)</li>
+          <li>Routes registered anywhere in the project — groups and sub-routers passed into functions or methods in other packages, struct fields holding routers, chi <code>Route</code>/<code>Mount</code>/<code>With</code>, gorilla <code>PathPrefix().Subrouter()</code> and <code>.Methods()</code>, Go 1.22 <code>net/http</code> patterns (<code>"GET /items/{id}"</code>)</li>
+          <li>Handlers given as functions, methods (<code>h.Create</code>), closures, handler factories (<code>MakeHandler(svc)</code>) and wrapper middleware</li>
+          <li>Path, query, header and cookie parameters, typed from how they're parsed, in the handler or in a function it passes them to (<code>strconv.Atoi(c.Query("limit"))</code> → <code>integer</code>, fiber <code>QueryInt</code>/<code>ParamsInt</code>, gin <code>DefaultQuery</code> defaults, <code>form</code>/<code>query</code> tags on query structs). <code>Authorization</code>, <code>Content-Type</code> and <code>Accept</code> are left to the security scheme and media types, as OpenAPI requires</li>
+          <li>Request bodies — the type a handler binds (<code>ShouldBindJSON</code>, <code>Bind</code>, <code>BodyParser</code>, <code>json.NewDecoder(r.Body).Decode</code>), including custom <code>req.bind(c, &amp;model)</code> helpers, decode helpers that return the value, and handlers that delegate to another function</li>
+          <li>Non-JSON request bodies — file uploads as <code>multipart/form-data</code> (<code>FormFile</code>, <code>MultipartForm</code>, <code>*multipart.FileHeader</code> struct fields, named by their <code>form</code> tags), form posts as <code>application/x-www-form-urlencoded</code> (<code>PostForm</code>, <code>FormValue</code>, <code>ShouldBindWith(&amp;x, binding.Form)</code>), and XML/YAML binds (<code>ShouldBindXML</code>, <code>xml.NewDecoder(r.Body)</code>)</li>
+          <li>Responses per status code — <code>c.JSON(code, …)</code>, <code>c.Status(code).JSON(…)</code>, <code>c.NoContent</code>, <code>echo.NewHTTPError</code>/<code>fiber.NewError</code>, <code>w.WriteHeader</code> + <code>json.NewEncoder(w).Encode</code>, <code>http.Error</code>, go-chi/render, including responses written by helper functions (<code>respondJSON(w, 201, x)</code>, <code>newArticleResponse(a)</code>)</li>
+          <li>Response content types — JSON, XML, YAML, <code>text/plain</code> (<code>c.String</code>, <code>SendString</code>, <code>http.Error</code>, <code>fmt.Fprintf(w, …)</code>), <code>text/html</code>, files and downloads (<code>c.File</code>, <code>SendFile</code>, <code>http.ServeFile</code> → <code>application/octet-stream</code>), and raw writes typed by the <code>Content-Type</code> the handler set (<code>w.Header().Set("Content-Type", "text/csv")</code>)</li>
+          <li>Response headers — <code>w.Header().Set</code>, gin <code>c.Header</code>, echo <code>c.Response().Header().Set</code>, fiber <code>c.Set</code>, attached only to the responses written after them in the same block (a <code>Location</code> set before the <code>201</code> isn't claimed for the earlier <code>400</code>)</li>
+          <li>Reusable schemas under <code>components/schemas</code> with <code>$ref</code>s (package-qualified names when two packages declare the same type name), map literals typed from their values, unknown shapes left as <code>{}</code> rather than guessed</li>
+          <li>Struct tags — <code>json</code> (name, <code>omitempty</code>, <code>-</code>, <code>,string</code>), <code>binding</code>/<code>validate</code> (<code>required</code>, <code>oneof</code>, <code>min</code>/<code>max</code>/<code>len</code>, <code>gt</code>/<code>gte</code>/<code>lt</code>/<code>lte</code>, <code>email</code>, <code>url</code>, <code>uuid</code>, …), swag-style <code>example</code>, <code>enums</code>, <code>format</code></li>
+          <li>Enums from typed constants (<code>type Status string</code> + <code>const (…)</code>)</li>
+          <li>Embedded struct fields promoted into the parent schema (including <code>gorm.Model</code>)</li>
+          <li>Auth schemes, classified from what the auth middleware's code actually checks — HTTP Bearer (with <code>bearerFormat: JWT</code> when it uses a JWT library), HTTP Basic, API keys in a header, query parameter or cookie, and custom <code>Authorization</code> schemes such as <code>Token &lt;jwt&gt;</code>. When the middleware accepts more than one credential (a header <em>or</em> an <code>access_token</code> query parameter), each is documented as an alternative. Middleware is found by name (<code>auth</code>/<code>jwt</code>/<code>apikey</code>, or your <code>auth_middleware</code> list); see <a href="#config-auth-middleware">Auth middleware detection</a></li>
+          <li><code>operationId</code>, summary (from the handler name) and description (from the handler's doc comment) on every operation</li>
+          <li>Postman: folders per tag, collection-level auth from the most-used scheme (bearer, basic or API key; other schemes set per request, public requests opt out), <code>:param</code> path variables, header parameters, form-data/urlencoded bodies with file fields, example request bodies and saved example responses with their headers</li>
+          <li>Common external types — <code>time.Time</code>, <code>time.Duration</code>, <code>uuid.UUID</code>, <code>json.RawMessage</code>, <code>json.Number</code>, <code>decimal.Decimal</code>, mongo <code>ObjectID</code>, <code>gorm.DeletedAt</code> and <code>database/sql</code>'s <code>Null*</code> types resolve to their real JSON shape (checked against <code>encoding/json</code>'s actual output — <code>sql.NullString</code> has no custom <code>MarshalJSON</code>, so it's really <code>{"String":...,"Valid":...}</code>)</li>
         </ul>
+
+        <p><strong>Nothing is invented.</strong> When something can't be inferred, the spec says so instead of guessing, and every such endpoint is listed in the coverage report printed after generation. Use <code>--strict</code> to turn that report into a failing exit code.</p>
 
         <h3 id="coverage-not-supported">Not yet supported</h3>
         <ul>
-          <li>Header parameters — not extracted</li>
-          <li>Non-JSON content types — request/response bodies are always modeled as <code>application/json</code>; no multipart/form-data, XML, or plain text</li>
-          <li>Auth schemes other than Bearer — no API Key, Basic Auth, or OAuth2 security scheme detection</li>
-          <li>Enums, example values, response headers — the schema model has fields for all three (so output stays forward-compatible), but nothing in the analyzer populates them yet</li>
-          <li>Any other type from outside the scanned project (a third-party library type not in the supported list above, a shared internal module, etc.) resolves to an empty <code>object</code> with no fields</li>
-          <li>File uploads (<code>multipart/form-data</code>) — not detected</li>
+          <li>OAuth2 as its own scheme — protected routes are documented as Bearer, which is what an OAuth2 resource server receives. The authorization/token URLs and scopes an OAuth2 scheme needs aren't in a server's routing code, so this will come as schemes you declare in <code>.specyl.yaml</code></li>
+          <li>Other types from outside the scanned project (a third-party library type not listed above, a separate internal module) are documented as <code>{}</code> (any JSON value)</li>
         </ul>
         <p>Found a pattern that isn't covered? <a href="https://github.com/devenock/specyl/issues" target="_blank" rel="noopener">Open an issue</a> — new patterns belong in the analyzer, not worked around.</p>
       </div>
@@ -628,6 +633,8 @@ specyl generate --no-interactive --type postman -o ./docs</code></pre>
               <tr><td><code>--base-path</code></td><td>Prefix prepended to every path</td></tr>
               <tr><td><code>--description</code></td><td>API description shown in the generated spec</td></tr>
               <tr><td><code>--dry-run</code></td><td>Show what would be generated, write nothing</td></tr>
+              <tr><td><code>--check</code></td><td>Write nothing; exit <code>3</code> if the docs in <code>--output</code> are missing or out of date (CI)</td></tr>
+              <tr><td><code>--strict</code></td><td>Exit <code>3</code> if any endpoint's handler or success response couldn't be inferred</td></tr>
               <tr><td><code>--show-config</code></td><td>Print effective config and exit</td></tr>
               <tr><td><code>--serve</code></td><td>Serve the Swagger UI (on the app's own detected port when found, else <code>8765</code>) and open it in your browser after generating (swagger only, default <code>true</code>); pass <code>--serve=false</code> to skip</td></tr>
               <tr><td><code>--write-annotations</code></td><td>Write swag-style <code>// @...</code> comments above same-file handler functions</td></tr>
@@ -691,6 +698,8 @@ version: 1.0.0</code></pre>
               <tr><td><code>--verbose, -v</code></td><td><code>SPECYL_VERBOSE</code></td><td><code>verbose</code></td><td><code>false</code></td></tr>
               <tr><td><code>--quiet, -q</code></td><td><code>SPECYL_QUIET</code></td><td><code>quiet</code></td><td><code>false</code></td></tr>
               <tr><td><code>--dry-run</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
+              <tr><td><code>--check</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
+              <tr><td><code>--strict</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
               <tr><td><code>--show-config</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
               <tr><td><code>--write-annotations</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
               <tr><td><code>--skip-build-check</code></td><td>—</td><td>—</td><td><code>false</code></td></tr>
@@ -704,7 +713,7 @@ version: 1.0.0</code></pre>
         <p>Default <code>exclude</code> dirs are matched by exact directory name (basename), not substring.</p>
 
         <h3 id="config-auth-middleware">Auth middleware detection</h3>
-        <p>Config-file only (no flag/env equivalent). By default, a route group is marked authenticated (<code>security: [BearerAuth]</code> in the generated spec) when its middleware's name contains <code>auth</code> or <code>jwt</code> (case-insensitive), plus a small set of common exact names. Set <code>auth_middleware</code> in <code>.specyl.yaml</code> to override that heuristic entirely with an exact (case-insensitive) list of your own middleware names:</p>
+        <p>Config-file only (no flag/env equivalent). By default, a route group is marked authenticated when its middleware's name contains <code>auth</code>, <code>jwt</code> or <code>apikey</code> (case-insensitive), plus a small set of common exact names. Set <code>auth_middleware</code> in <code>.specyl.yaml</code> to override that heuristic entirely with an exact (case-insensitive) list of your own middleware names:</p>
         <div class="code-block">
           <pre><code>auth_middleware:
   - requireSession
@@ -742,7 +751,7 @@ version: 1.0.0</code></pre>
       <!-- Postman -->
       <div class="section" id="postman">
         <h2>Postman</h2>
-        <p><code>--type postman</code> generates <code>collection.json</code> with your endpoints organized into folders by tag, example request bodies pre-filled, and Bearer auth wired up. Specyl does not upload it anywhere or talk to the Postman API — that would need an API key, and holding Postman credentials just to skip a five-second drag-and-drop isn't worth the complexity. Import it yourself:</p>
+        <p><code>--type postman</code> generates <code>collection.json</code> with your endpoints organized into folders by tag, example request bodies pre-filled, and the detected auth scheme (bearer, basic or API key) wired up. Specyl does not upload it anywhere or talk to the Postman API — that would need an API key, and holding Postman credentials just to skip a five-second drag-and-drop isn't worth the complexity. Import it yourself:</p>
         <ol>
           <li>Open Postman</li>
           <li>Click <strong>Import</strong> (top-left of the sidebar)</li>
