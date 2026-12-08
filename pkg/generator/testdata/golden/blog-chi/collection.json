@@ -1,0 +1,2703 @@
+{
+  "info": {
+    "name": "blog-chi",
+    "description": "",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{bearerToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "analytics",
+      "item": [
+        {
+          "name": "Get overview",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/overview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "analytics",
+                "overview"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns a high-level snapshot of blog metrics including total posts, authors, readers, and aggregate view counts."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/analytics/overview",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "analytics",
+                    "overview"
+                  ],
+                  "query": [
+                    {
+                      "key": "period",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Returns a high-level snapshot of blog metrics including total posts, authors, readers, and aggregate view counts."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"avg_views_per_post\": 0,\n  \"period\": \"string\",\n  \"published_posts\": 0,\n  \"total_authors\": 0,\n  \"total_posts\": 0,\n  \"total_readers\": 0,\n  \"total_views\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get post analytics",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "analytics",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns per-post traffic and engagement data. Sort by views, read-time, likes, or shares. Filter by date range."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/analytics/posts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "analytics",
+                    "posts"
+                  ],
+                  "query": [
+                    {
+                      "key": "period",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "limit",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Returns per-post traffic and engagement data. Sort by views, read-time, likes, or shares. Filter by date range."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"posts\": [\n    {\n      \"avg_read_time\": \"string\",\n      \"comment_count\": 0,\n      \"like_count\": 0,\n      \"post_id\": 0,\n      \"share_count\": 0,\n      \"title\": \"string\",\n      \"unique_reads\": 0,\n      \"views\": 0\n    }\n  ],\n  \"total\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get engagement report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/engagement",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "analytics",
+                "engagement"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns comment, like, and share metrics for a given period."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/analytics/engagement",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "analytics",
+                    "engagement"
+                  ],
+                  "query": [
+                    {
+                      "key": "period",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Returns comment, like, and share metrics for a given period."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"avg_engagement_rate\": 0,\n  \"period\": \"string\",\n  \"top_posts\": [\n    {\n      \"avg_read_time\": \"string\",\n      \"comment_count\": 0,\n      \"like_count\": 0,\n      \"post_id\": 0,\n      \"share_count\": 0,\n      \"title\": \"string\",\n      \"unique_reads\": 0,\n      \"views\": 0\n    }\n  ],\n  \"total_comments\": 0,\n  \"total_likes\": 0,\n  \"total_shares\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get subscriber report",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/analytics/subscribers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "analytics",
+                "subscribers"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns newsletter subscriber growth and email engagement metrics."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/analytics/subscribers",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "analytics",
+                    "subscribers"
+                  ],
+                  "query": [
+                    {
+                      "key": "period",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "from",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "to",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Returns newsletter subscriber growth and email engagement metrics."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"click_rate\": 0,\n  \"growth_percent\": 0,\n  \"new_subscribers\": 0,\n  \"open_rate\": 0,\n  \"period\": \"string\",\n  \"total_subscribers\": 0,\n  \"unsubscribers\": 0\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"full_name\": \"string\",\n  \"password\": \"string\",\n  \"username\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Creates a new author account and returns a session token."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"user@example.com\",\n  \"full_name\": \"string\",\n  \"password\": \"string\",\n  \"username\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/register",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "register"
+                  ]
+                },
+                "description": "Creates a new author account and returns a session token."
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"expires_at\": \"string\",\n  \"token\": \"string\",\n  \"user\": {\n    \"avatar_url\": \"string\",\n    \"bio\": \"string\",\n    \"created_at\": \"2024-01-01T00:00:00Z\",\n    \"email\": \"string\",\n    \"full_name\": \"string\",\n    \"id\": 0,\n    \"post_count\": 0,\n    \"role\": \"string\",\n    \"username\": \"string\"\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"user@example.com\",\n  \"full_name\": \"string\",\n  \"password\": \"string\",\n  \"username\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/register",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "register"
+                  ]
+                },
+                "description": "Creates a new author account and returns a session token."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain",
+                  "type": "text"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Authenticates an author and returns a JWT session token."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Authenticates an author and returns a JWT session token."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"expires_at\": \"string\",\n  \"token\": \"string\",\n  \"user\": {\n    \"avatar_url\": \"string\",\n    \"bio\": \"string\",\n    \"created_at\": \"2024-01-01T00:00:00Z\",\n    \"email\": \"string\",\n    \"full_name\": \"string\",\n    \"id\": 0,\n    \"post_count\": 0,\n    \"role\": \"string\",\n    \"username\": \"string\"\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "auth": {
+                  "type": "noauth"
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "login"
+                  ]
+                },
+                "description": "Authenticates an author and returns a JWT session token."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain",
+                  "type": "text"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "logout"
+              ]
+            },
+            "description": "Invalidates the current session token."
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/logout",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "logout"
+                  ]
+                },
+                "description": "Invalidates the current session token."
+              },
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "body": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "authors",
+      "item": [
+        {
+          "name": "List authors",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "role",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns a paginated list of all registered authors. Supports filtering by role and searching by name or username."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/authors",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "authors"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "limit",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "role",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "search",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Returns a paginated list of all registered authors. Supports filtering by role and searching by name or username."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"authors\": [\n    {\n      \"avatar_url\": \"string\",\n      \"bio\": \"string\",\n      \"created_at\": \"2024-01-01T00:00:00Z\",\n      \"email\": \"string\",\n      \"full_name\": \"string\",\n      \"id\": 0,\n      \"post_count\": 0,\n      \"role\": \"string\",\n      \"username\": \"string\"\n    }\n  ],\n  \"total\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get author",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns the public profile of a single author by ID."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/authors/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "authors",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Returns the public profile of a single author by ID."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"email\": \"string\",\n  \"full_name\": \"string\",\n  \"id\": 0,\n  \"post_count\": 0,\n  \"role\": \"string\",\n  \"username\": \"string\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get author posts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors/:id/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors",
+                ":id",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns all published posts written by a specific author."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/authors/:id/posts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "authors",
+                    ":id",
+                    "posts"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "limit",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Returns all published posts written by a specific author."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"posts\": [\n    {\n      \"author\": {\n        \"avatar_url\": \"string\",\n        \"bio\": \"string\",\n        \"created_at\": \"2024-01-01T00:00:00Z\",\n        \"email\": \"string\",\n        \"full_name\": \"string\",\n        \"id\": 0,\n        \"post_count\": 0,\n        \"role\": \"string\",\n        \"username\": \"string\"\n      },\n      \"body\": \"string\",\n      \"category\": \"string\",\n      \"cover_image\": \"string\",\n      \"created_at\": \"2024-01-01T00:00:00Z\",\n      \"excerpt\": \"string\",\n      \"featured\": false,\n      \"id\": 0,\n      \"like_count\": 0,\n      \"published_at\": \"2024-01-01T00:00:00Z\",\n      \"slug\": \"string\",\n      \"status\": \"string\",\n      \"tags\": [\n        \"string\"\n      ],\n      \"title\": \"string\",\n      \"updated_at\": \"2024-01-01T00:00:00Z\",\n      \"view_count\": 0\n    }\n  ],\n  \"total\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update author",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"full_name\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Lets an admin update any author's account details."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"full_name\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/authors/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "authors",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Lets an admin update any author's account details."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"email\": \"string\",\n  \"full_name\": \"string\",\n  \"id\": 0,\n  \"post_count\": 0,\n  \"role\": \"string\",\n  \"username\": \"string\"\n}"
+            },
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"full_name\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/authors/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "authors",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Lets an admin update any author's account details."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain",
+                  "type": "text"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Delete author",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/authors/:id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "authors",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Permanently removes an author account. Requires admin role."
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/authors/:id",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "authors",
+                    ":id"
+                  ],
+                  "variable": [
+                    {
+                      "key": "id",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Permanently removes an author account. Requires admin role."
+              },
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "body": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "health",
+      "item": [
+        {
+          "name": "get_health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/health",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "health"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "header": [],
+              "body": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "me",
+      "item": [
+        {
+          "name": "Get my profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "description": "Returns the authenticated author's own account details."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "me"
+                  ]
+                },
+                "description": "Returns the authenticated author's own account details."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"email\": \"string\",\n  \"full_name\": \"string\",\n  \"id\": 0,\n  \"post_count\": 0,\n  \"role\": \"string\",\n  \"username\": \"string\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update my profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"full_name\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me"
+              ]
+            },
+            "description": "Lets the authenticated author update their own profile."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"full_name\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "me"
+                  ]
+                },
+                "description": "Lets the authenticated author update their own profile."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"email\": \"string\",\n  \"full_name\": \"string\",\n  \"id\": 0,\n  \"post_count\": 0,\n  \"role\": \"string\",\n  \"username\": \"string\"\n}"
+            },
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"avatar_url\": \"string\",\n  \"bio\": \"string\",\n  \"full_name\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "me"
+                  ]
+                },
+                "description": "Lets the authenticated author update their own profile."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain",
+                  "type": "text"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Get author posts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns all published posts written by a specific author."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/me/posts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "me",
+                    "posts"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "limit",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "status",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Returns all published posts written by a specific author."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"posts\": [\n    {\n      \"author\": {\n        \"avatar_url\": \"string\",\n        \"bio\": \"string\",\n        \"created_at\": \"2024-01-01T00:00:00Z\",\n        \"email\": \"string\",\n        \"full_name\": \"string\",\n        \"id\": 0,\n        \"post_count\": 0,\n        \"role\": \"string\",\n        \"username\": \"string\"\n      },\n      \"body\": \"string\",\n      \"category\": \"string\",\n      \"cover_image\": \"string\",\n      \"created_at\": \"2024-01-01T00:00:00Z\",\n      \"excerpt\": \"string\",\n      \"featured\": false,\n      \"id\": 0,\n      \"like_count\": 0,\n      \"published_at\": \"2024-01-01T00:00:00Z\",\n      \"slug\": \"string\",\n      \"status\": \"string\",\n      \"tags\": [\n        \"string\"\n      ],\n      \"title\": \"string\",\n      \"updated_at\": \"2024-01-01T00:00:00Z\",\n      \"view_count\": 0\n    }\n  ],\n  \"total\": 0\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "posts",
+      "item": [
+        {
+          "name": "List posts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tag",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "author",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "featured",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns a paginated list of published blog posts. Supports filtering by category, tag, and author; sort by date or popularity."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "limit",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "category",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "tag",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "author",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "sort",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "featured",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Returns a paginated list of published blog posts. Supports filtering by category, tag, and author; sort by date or popularity."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"page\": 0,\n  \"posts\": [\n    {\n      \"author\": {\n        \"avatar_url\": \"string\",\n        \"bio\": \"string\",\n        \"created_at\": \"2024-01-01T00:00:00Z\",\n        \"email\": \"string\",\n        \"full_name\": \"string\",\n        \"id\": 0,\n        \"post_count\": 0,\n        \"role\": \"string\",\n        \"username\": \"string\"\n      },\n      \"body\": \"string\",\n      \"category\": \"string\",\n      \"cover_image\": \"string\",\n      \"created_at\": \"2024-01-01T00:00:00Z\",\n      \"excerpt\": \"string\",\n      \"featured\": false,\n      \"id\": 0,\n      \"like_count\": 0,\n      \"published_at\": \"2024-01-01T00:00:00Z\",\n      \"slug\": \"string\",\n      \"status\": \"string\",\n      \"tags\": [\n        \"string\"\n      ],\n      \"title\": \"string\",\n      \"updated_at\": \"2024-01-01T00:00:00Z\",\n      \"view_count\": 0\n    }\n  ],\n  \"total\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Search posts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                "search"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "category",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Performs a full-text search across post titles, excerpts, and body content."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/search",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    "search"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "page",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "limit",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "category",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Performs a full-text search across post titles, excerpts, and body content."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"posts\": [\n    {\n      \"author\": {\n        \"avatar_url\": \"string\",\n        \"bio\": \"string\",\n        \"created_at\": \"2024-01-01T00:00:00Z\",\n        \"email\": \"string\",\n        \"full_name\": \"string\",\n        \"id\": 0,\n        \"post_count\": 0,\n        \"role\": \"string\",\n        \"username\": \"string\"\n      },\n      \"body\": \"string\",\n      \"category\": \"string\",\n      \"cover_image\": \"string\",\n      \"created_at\": \"2024-01-01T00:00:00Z\",\n      \"excerpt\": \"string\",\n      \"featured\": false,\n      \"id\": 0,\n      \"like_count\": 0,\n      \"published_at\": \"2024-01-01T00:00:00Z\",\n      \"slug\": \"string\",\n      \"status\": \"string\",\n      \"tags\": [\n        \"string\"\n      ],\n      \"title\": \"string\",\n      \"updated_at\": \"2024-01-01T00:00:00Z\",\n      \"view_count\": 0\n    }\n  ],\n  \"total\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "List featured posts",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/featured",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                "featured"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            },
+            "description": "Returns the currently featured posts shown on the homepage."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/featured",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    "featured"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ]
+                },
+                "description": "Returns the currently featured posts shown on the homepage."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"posts\": [\n    {\n      \"author\": {\n        \"avatar_url\": \"string\",\n        \"bio\": \"string\",\n        \"created_at\": \"2024-01-01T00:00:00Z\",\n        \"email\": \"string\",\n        \"full_name\": \"string\",\n        \"id\": 0,\n        \"post_count\": 0,\n        \"role\": \"string\",\n        \"username\": \"string\"\n      },\n      \"body\": \"string\",\n      \"category\": \"string\",\n      \"cover_image\": \"string\",\n      \"created_at\": \"2024-01-01T00:00:00Z\",\n      \"excerpt\": \"string\",\n      \"featured\": false,\n      \"id\": 0,\n      \"like_count\": 0,\n      \"published_at\": \"2024-01-01T00:00:00Z\",\n      \"slug\": \"string\",\n      \"status\": \"string\",\n      \"tags\": [\n        \"string\"\n      ],\n      \"title\": \"string\",\n      \"updated_at\": \"2024-01-01T00:00:00Z\",\n      \"view_count\": 0\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "List categories",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/categories",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                "categories"
+              ]
+            },
+            "description": "Returns all post categories with their post counts."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/categories",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    "categories"
+                  ]
+                },
+                "description": "Returns all post categories with their post counts."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"categories\": [\n    {\n      \"id\": 0,\n      \"name\": \"string\",\n      \"post_count\": 0,\n      \"slug\": \"string\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get post",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/:slug",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                ":slug"
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns a single blog post by its URL slug."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/:slug",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    ":slug"
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Returns a single blog post by its URL slug."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"author\": {\n    \"avatar_url\": \"string\",\n    \"bio\": \"string\",\n    \"created_at\": \"2024-01-01T00:00:00Z\",\n    \"email\": \"string\",\n    \"full_name\": \"string\",\n    \"id\": 0,\n    \"post_count\": 0,\n    \"role\": \"string\",\n    \"username\": \"string\"\n  },\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"excerpt\": \"string\",\n  \"featured\": false,\n  \"id\": 0,\n  \"like_count\": 0,\n  \"published_at\": \"2024-01-01T00:00:00Z\",\n  \"slug\": \"string\",\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\",\n  \"updated_at\": \"2024-01-01T00:00:00Z\",\n  \"view_count\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Get post comments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/:slug/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                ":slug",
+                "comments"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "limit",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Returns all approved comments on a post."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "auth": {
+                  "type": "noauth"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/:slug/comments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    ":slug",
+                    "comments"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "",
+                      "disabled": true
+                    },
+                    {
+                      "key": "limit",
+                      "value": "",
+                      "disabled": true
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Returns all approved comments on a post."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"comments\": [\n    {\n      \"approved\": false,\n      \"author_id\": 0,\n      \"author_name\": \"string\",\n      \"body\": \"string\",\n      \"created_at\": \"2024-01-01T00:00:00Z\",\n      \"id\": 0,\n      \"post_id\": 0\n    }\n  ],\n  \"total\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create comment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/:slug/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                ":slug",
+                "comments"
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Adds a reader comment to a post. Requires authentication."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"body\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/:slug/comments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    ":slug",
+                    "comments"
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Adds a reader comment to a post. Requires authentication."
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"approved\": false,\n  \"author_id\": 0,\n  \"author_name\": \"string\",\n  \"body\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"id\": 0,\n  \"post_id\": 0\n}"
+            },
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"body\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/:slug/comments",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    ":slug",
+                    "comments"
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Adds a reader comment to a post. Requires authentication."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain",
+                  "type": "text"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Update post",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"excerpt\": \"string\",\n  \"featured\": false,\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/:slug",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                ":slug"
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Modifies an existing blog post. Authors may only edit their own posts."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"excerpt\": \"string\",\n  \"featured\": false,\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/:slug",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    ":slug"
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Modifies an existing blog post. Authors may only edit their own posts."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"author\": {\n    \"avatar_url\": \"string\",\n    \"bio\": \"string\",\n    \"created_at\": \"2024-01-01T00:00:00Z\",\n    \"email\": \"string\",\n    \"full_name\": \"string\",\n    \"id\": 0,\n    \"post_count\": 0,\n    \"role\": \"string\",\n    \"username\": \"string\"\n  },\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"excerpt\": \"string\",\n  \"featured\": false,\n  \"id\": 0,\n  \"like_count\": 0,\n  \"published_at\": \"2024-01-01T00:00:00Z\",\n  \"slug\": \"string\",\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\",\n  \"updated_at\": \"2024-01-01T00:00:00Z\",\n  \"view_count\": 0\n}"
+            },
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"excerpt\": \"string\",\n  \"featured\": false,\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/:slug",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    ":slug"
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Modifies an existing blog post. Authors may only edit their own posts."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain",
+                  "type": "text"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Delete post",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/:slug",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                ":slug"
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Removes a post permanently. Editors and admins may delete any post."
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/:slug",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    ":slug"
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Removes a post permanently. Editors and admins may delete any post."
+              },
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "body": ""
+            }
+          ]
+        },
+        {
+          "name": "Publish post",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/:slug/publish",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                ":slug",
+                "publish"
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Transitions a draft post to published status."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/:slug/publish",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    ":slug",
+                    "publish"
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Transitions a draft post to published status."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"author\": {\n    \"avatar_url\": \"string\",\n    \"bio\": \"string\",\n    \"created_at\": \"2024-01-01T00:00:00Z\",\n    \"email\": \"string\",\n    \"full_name\": \"string\",\n    \"id\": 0,\n    \"post_count\": 0,\n    \"role\": \"string\",\n    \"username\": \"string\"\n  },\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"excerpt\": \"string\",\n  \"featured\": false,\n  \"id\": 0,\n  \"like_count\": 0,\n  \"published_at\": \"2024-01-01T00:00:00Z\",\n  \"slug\": \"string\",\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\",\n  \"updated_at\": \"2024-01-01T00:00:00Z\",\n  \"view_count\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Archive post",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts/:slug/archive",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts",
+                ":slug",
+                "archive"
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Moves a published post to archived status, hiding it from listings."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts/:slug/archive",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts",
+                    ":slug",
+                    "archive"
+                  ],
+                  "variable": [
+                    {
+                      "key": "slug",
+                      "value": "",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "description": "Moves a published post to archived status, hiding it from listings."
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"author\": {\n    \"avatar_url\": \"string\",\n    \"bio\": \"string\",\n    \"created_at\": \"2024-01-01T00:00:00Z\",\n    \"email\": \"string\",\n    \"full_name\": \"string\",\n    \"id\": 0,\n    \"post_count\": 0,\n    \"role\": \"string\",\n    \"username\": \"string\"\n  },\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"excerpt\": \"string\",\n  \"featured\": false,\n  \"id\": 0,\n  \"like_count\": 0,\n  \"published_at\": \"2024-01-01T00:00:00Z\",\n  \"slug\": \"string\",\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\",\n  \"updated_at\": \"2024-01-01T00:00:00Z\",\n  \"view_count\": 0\n}"
+            }
+          ]
+        },
+        {
+          "name": "Create post",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"excerpt\": \"string\",\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/posts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "posts"
+              ]
+            },
+            "description": "Creates a new blog post. Authors can save as draft or publish directly."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"excerpt\": \"string\",\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts"
+                  ]
+                },
+                "description": "Creates a new blog post. Authors can save as draft or publish directly."
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json",
+                  "type": "text"
+                }
+              ],
+              "body": "{\n  \"author\": {\n    \"avatar_url\": \"string\",\n    \"bio\": \"string\",\n    \"created_at\": \"2024-01-01T00:00:00Z\",\n    \"email\": \"string\",\n    \"full_name\": \"string\",\n    \"id\": 0,\n    \"post_count\": 0,\n    \"role\": \"string\",\n    \"username\": \"string\"\n  },\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"created_at\": \"2024-01-01T00:00:00Z\",\n  \"excerpt\": \"string\",\n  \"featured\": false,\n  \"id\": 0,\n  \"like_count\": 0,\n  \"published_at\": \"2024-01-01T00:00:00Z\",\n  \"slug\": \"string\",\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\",\n  \"updated_at\": \"2024-01-01T00:00:00Z\",\n  \"view_count\": 0\n}"
+            },
+            {
+              "name": "400 Bad Request",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"body\": \"string\",\n  \"category\": \"string\",\n  \"cover_image\": \"string\",\n  \"excerpt\": \"string\",\n  \"status\": \"string\",\n  \"tags\": [\n    \"string\"\n  ],\n  \"title\": \"string\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/posts",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "posts"
+                  ]
+                },
+                "description": "Creates a new blog post. Authors can save as draft or publish directly."
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "text",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "text/plain",
+                  "type": "text"
+                }
+              ],
+              "body": ""
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "bearerToken",
+      "value": "",
+      "type": "string"
+    }
+  ]
+}

@@ -1,0 +1,1203 @@
+components:
+  schemas:
+    Activity:
+      properties:
+        contact_id:
+          format: int64
+          minimum: 0
+          type: integer
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        notes:
+          type: string
+        occurred_at:
+          format: date-time
+          type: string
+        outcome_note:
+          type: string
+        subject:
+          type: string
+        type:
+          type: string
+        user_id:
+          format: int64
+          minimum: 0
+          type: integer
+      type: object
+    Contact:
+      properties:
+        assigned_to:
+          format: int64
+          minimum: 0
+          type: integer
+        company:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        email:
+          type: string
+        first_name:
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        job_title:
+          type: string
+        last_name:
+          type: string
+        phone:
+          type: string
+        source:
+          type: string
+        status:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        updated_at:
+          format: date-time
+          type: string
+      type: object
+    CreateActivityRequest:
+      properties:
+        notes:
+          type: string
+        occurred_at:
+          format: date-time
+          type: string
+        subject:
+          type: string
+        type:
+          type: string
+      required:
+        - type
+        - subject
+      type: object
+    CreateContactRequest:
+      properties:
+        company:
+          type: string
+        email:
+          format: email
+          type: string
+        first_name:
+          type: string
+        job_title:
+          type: string
+        last_name:
+          type: string
+        phone:
+          type: string
+        source:
+          type: string
+        status:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+      required:
+        - first_name
+        - last_name
+        - email
+      type: object
+    CreateDealRequest:
+      properties:
+        close_date:
+          format: date-time
+          type: string
+        contact_id:
+          format: int64
+          minimum: 0
+          type: integer
+        currency:
+          type: string
+        notes:
+          type: string
+        stage:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+        value:
+          exclusiveMinimum: true
+          format: double
+          minimum: 0
+          type: number
+      required:
+        - title
+        - contact_id
+        - stage
+      type: object
+    CreateUserRequest:
+      properties:
+        department:
+          type: string
+        email:
+          format: email
+          type: string
+        name:
+          type: string
+        password:
+          minLength: 8
+          type: string
+        role:
+          type: string
+      required:
+        - name
+        - email
+        - password
+        - role
+      type: object
+    Deal:
+      properties:
+        assigned_to:
+          format: int64
+          minimum: 0
+          type: integer
+        close_date:
+          format: date-time
+          type: string
+        contact_id:
+          format: int64
+          minimum: 0
+          type: integer
+        created_at:
+          format: date-time
+          type: string
+        currency:
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        notes:
+          type: string
+        probability:
+          format: int64
+          type: integer
+        stage:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+        value:
+          format: double
+          type: number
+      type: object
+    LeadReport:
+      properties:
+        avg_lead_score:
+          format: double
+          type: number
+        by_source:
+          items:
+            $ref: '#/components/schemas/LeadSourceMetric'
+          type: array
+        conversion_rate:
+          format: double
+          type: number
+        converted_leads:
+          format: int64
+          type: integer
+        new_leads:
+          format: int64
+          type: integer
+        period:
+          type: string
+        qualified_leads:
+          format: int64
+          type: integer
+      type: object
+    LeadSourceMetric:
+      properties:
+        conversion_rate:
+          format: double
+          type: number
+        count:
+          format: int64
+          type: integer
+        source:
+          type: string
+      type: object
+    LoginRequest:
+      properties:
+        email:
+          format: email
+          type: string
+        password:
+          type: string
+      required:
+        - email
+        - password
+      type: object
+    LoginResponse:
+      properties:
+        expires_at:
+          type: string
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+      type: object
+    PipelineReport:
+      properties:
+        by_stage:
+          items:
+            $ref: '#/components/schemas/StageMetric'
+          type: array
+        lost_deals:
+          format: int64
+          type: integer
+        period:
+          type: string
+        total_deals:
+          format: int64
+          type: integer
+        total_value:
+          format: double
+          type: number
+        win_rate:
+          format: double
+          type: number
+        won_deals:
+          format: int64
+          type: integer
+        won_value:
+          format: double
+          type: number
+      type: object
+    RepMetrics:
+      properties:
+        activities:
+          format: int64
+          type: integer
+        deals_lost:
+          format: int64
+          type: integer
+        deals_opened:
+          format: int64
+          type: integer
+        deals_won:
+          format: int64
+          type: integer
+        name:
+          type: string
+        revenue:
+          format: double
+          type: number
+        user_id:
+          format: int64
+          minimum: 0
+          type: integer
+        win_rate:
+          format: double
+          type: number
+      type: object
+    RevenueForecast:
+      properties:
+        best_case:
+          format: double
+          type: number
+        committed:
+          format: double
+          type: number
+        expected_value:
+          format: double
+          type: number
+        period:
+          type: string
+        worst_case:
+          format: double
+          type: number
+      type: object
+    StageMetric:
+      properties:
+        avg_days_in_stage:
+          format: int64
+          type: integer
+        deal_count:
+          format: int64
+          type: integer
+        stage:
+          type: string
+        total_value:
+          format: double
+          type: number
+      type: object
+    TeamPerformanceReport:
+      properties:
+        members:
+          items:
+            $ref: '#/components/schemas/RepMetrics'
+          type: array
+        period:
+          type: string
+      type: object
+    UpdateContactRequest:
+      properties:
+        assigned_to:
+          format: int64
+          minimum: 0
+          type: integer
+        company:
+          type: string
+        email:
+          type: string
+        first_name:
+          type: string
+        job_title:
+          type: string
+        last_name:
+          type: string
+        phone:
+          type: string
+        status:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+      type: object
+    UpdateDealRequest:
+      properties:
+        assigned_to:
+          format: int64
+          minimum: 0
+          type: integer
+        close_date:
+          format: date-time
+          type: string
+        notes:
+          type: string
+        probability:
+          format: int64
+          type: integer
+        stage:
+          type: string
+        tags:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+        value:
+          format: double
+          type: number
+      type: object
+    UpdateStageRequest:
+      properties:
+        reason:
+          type: string
+        stage:
+          type: string
+      required:
+        - stage
+      type: object
+    UpdateUserRequest:
+      properties:
+        active:
+          type: boolean
+        department:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+      type: object
+    User:
+      properties:
+        active:
+          type: boolean
+        created_at:
+          format: date-time
+          type: string
+        department:
+          type: string
+        email:
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        name:
+          type: string
+        role:
+          type: string
+      type: object
+  securitySchemes:
+    BearerAuth:
+      bearerFormat: JWT
+      description: JWT bearer token in the Authorization header (checked by JWTMiddleware)
+      scheme: bearer
+      type: http
+info:
+  title: crm-gorilla
+  version: 1.0.0
+openapi: 3.0.3
+paths:
+  /api/v1/analytics/leads:
+    get:
+      description: Returns lead generation and qualification metrics for a period. Includes conversion rate and a breakdown of lead counts by acquisition source.
+      operationId: getLeadReport
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: source
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadReport'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get lead report
+      tags:
+        - analytics
+  /api/v1/analytics/pipeline:
+    get:
+      description: Returns a full breakdown of the sales pipeline by stage, including total value, deal counts, win rate, and average days per stage.
+      operationId: getPipelineReport
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: assigned_to
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineReport'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get pipeline report
+      tags:
+        - analytics
+  /api/v1/analytics/revenue-forecast:
+    get:
+      description: Projects expected revenue from open pipeline deals using their probability scores. Returns best-case, worst-case, and committed figures.
+      operationId: getRevenueForecast
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: currency
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevenueForecast'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get revenue forecast
+      tags:
+        - analytics
+  /api/v1/analytics/team-performance:
+    get:
+      description: Returns per-rep KPIs including deals opened/won/lost, total revenue, activity count, and win rate for a given period.
+      operationId: getTeamPerformance
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: department
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamPerformanceReport'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get team performance
+      tags:
+        - analytics
+  /api/v1/auth/login:
+    post:
+      description: Authenticates a CRM user and returns a JWT session token.
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: OK
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      summary: Login
+      tags:
+        - auth
+  /api/v1/auth/refresh:
+    post:
+      description: Issues a new access token from a valid refresh token.
+      operationId: refreshToken
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: OK
+      summary: Refresh token
+      tags:
+        - auth
+  /api/v1/contacts:
+    get:
+      description: Returns a paginated list of CRM contacts. Supports filtering by status, source, assigned rep, and free-text search.
+      operationId: listContacts
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+        - in: query
+          name: source
+          schema:
+            type: string
+        - in: query
+          name: assigned_to
+          schema:
+            type: string
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: tag
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  contacts:
+                    items:
+                      $ref: '#/components/schemas/Contact'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: List contacts
+      tags:
+        - contacts
+    post:
+      description: Adds a new lead or customer contact to the CRM.
+      operationId: createContact
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateContactRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+          description: Created
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Create contact
+      tags:
+        - contacts
+  /api/v1/contacts/{id}:
+    delete:
+      description: Permanently removes a contact from the CRM.
+      operationId: deleteContact
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+        - BearerAuth: []
+      summary: Delete contact
+      tags:
+        - contacts
+    get:
+      description: Returns a single contact and their full CRM profile.
+      operationId: getContact
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get contact
+      tags:
+        - contacts
+    put:
+      description: Modifies an existing contact's details or assigns them to a rep.
+      operationId: updateContact
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateContactRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Contact'
+          description: OK
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update contact
+      tags:
+        - contacts
+  /api/v1/contacts/{id}/activities:
+    get:
+      description: Returns the full activity timeline for a contact. Filter by type (call|email|meeting|note) and date range.
+      operationId: getContactActivities
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: type
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  activities:
+                    items:
+                      $ref: '#/components/schemas/Activity'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get contact activities
+      tags:
+        - contacts
+    post:
+      description: Records a new call, email, meeting, or note on a contact.
+      operationId: logActivity
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateActivityRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Activity'
+          description: Created
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Log activity
+      tags:
+        - contacts
+  /api/v1/deals:
+    get:
+      description: Returns a paginated list of deals filtered by stage, assignee, or value range. Sort by value, close date, or creation date.
+      operationId: listDeals
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: stage
+          schema:
+            type: string
+        - in: query
+          name: assigned_to
+          schema:
+            type: string
+        - in: query
+          name: contact_id
+          schema:
+            type: string
+        - in: query
+          name: min_value
+          schema:
+            type: string
+        - in: query
+          name: max_value
+          schema:
+            type: string
+        - in: query
+          name: sort
+          schema:
+            type: string
+        - in: query
+          name: closing_soon
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  deals:
+                    items:
+                      $ref: '#/components/schemas/Deal'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: List deals
+      tags:
+        - deals
+    post:
+      description: Opens a new sales deal in the pipeline.
+      operationId: createDeal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDealRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deal'
+          description: Created
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Create deal
+      tags:
+        - deals
+  /api/v1/deals/{id}:
+    delete:
+      description: Removes a deal from the pipeline. This action is irreversible.
+      operationId: deleteDeal
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+        - BearerAuth: []
+      summary: Delete deal
+      tags:
+        - deals
+    get:
+      description: Returns a single deal by ID, including its full activity history.
+      operationId: getDeal
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deal'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get deal
+      tags:
+        - deals
+    put:
+      description: Modifies an existing deal's value, close date, notes, or assignee.
+      operationId: updateDeal
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDealRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deal'
+          description: OK
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update deal
+      tags:
+        - deals
+  /api/v1/deals/{id}/stage:
+    patch:
+      description: 'Moves a deal to a new pipeline stage. Valid stages: prospecting, proposal, negotiation, closed_won, closed_lost.'
+      operationId: updateDealStage
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStageRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Deal'
+          description: OK
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update deal stage
+      tags:
+        - deals
+  /api/v1/users:
+    get:
+      description: Returns all CRM team members. Supports filtering by role and department.
+      operationId: listUsers
+      parameters:
+        - in: query
+          name: role
+          schema:
+            type: string
+        - in: query
+          name: department
+          schema:
+            type: string
+        - in: query
+          name: active
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  total:
+                    format: int64
+                    type: integer
+                  users:
+                    items:
+                      $ref: '#/components/schemas/User'
+                    type: array
+                type: object
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: List users
+      tags:
+        - users
+    post:
+      description: Adds a new team member to the CRM. Requires admin role.
+      operationId: createUser
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: Created
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Create user
+      tags:
+        - users
+  /api/v1/users/{id}:
+    delete:
+      description: Deactivates a CRM user account. Requires admin role.
+      operationId: deleteUser
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+        - BearerAuth: []
+      summary: Delete user
+      tags:
+        - users
+    get:
+      description: Returns a single CRM user by ID.
+      operationId: getUser
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get user
+      tags:
+        - users
+    put:
+      description: Modifies a CRM user's role, department, or active status. Requires admin.
+      operationId: updateUser
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: OK
+        "400":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update user
+      tags:
+        - users
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        "200":
+          description: OK
+      tags:
+        - health
+servers:
+  - description: Development server
+    url: http://localhost:8082

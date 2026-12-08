@@ -46,18 +46,8 @@ func TestSwaggerGenerate_WritesExpectedFiles(t *testing.T) {
 }
 
 func TestGenerateSwaggerUI_EscapesTitleAgainstXSS(t *testing.T) {
-	dir := t.TempDir()
-	cfg := &config.Config{Output: dir, Title: `</title><script>alert(1)</script>`}
-	g := NewSwaggerGenerator(cfg)
-	path := filepath.Join(dir, "index.html")
-	if err := g.generateSwaggerUI(path); err != nil {
-		t.Fatalf("generateSwaggerUI: %v", err)
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	html := string(raw)
+	cfg := &config.Config{Title: `</title><script>alert(1)</script>`}
+	html := NewSwaggerGenerator(cfg).swaggerUIPage()
 	if strings.Contains(html, "<script>alert(1)</script>") {
 		t.Fatal("title was embedded unescaped: a crafted title can inject a script into the generated Swagger UI page")
 	}
@@ -110,5 +100,44 @@ func TestConvertToOpenAPI_AddsBearerSecuritySchemeOnlyWhenUsed(t *testing.T) {
 	}
 	if _, ok := comp["securitySchemes"]; !ok {
 		t.Error("expected components.securitySchemes.BearerAuth")
+	}
+}
+
+func TestConvertEndpoint_NoInventedRequestBody(t *testing.T) {
+	g := &SwaggerGenerator{config: &config.Config{}}
+	op := g.convertEndpoint(models.Endpoint{Method: "POST", Path: "/x", Responses: map[int]models.Response{204: {}}})
+	if _, has := op["requestBody"]; has {
+		t.Errorf("requestBody = %v, want none when the analyzer found no body", op["requestBody"])
+	}
+	if _, has := op["description"]; has {
+		t.Errorf("empty description emitted")
+	}
+	resp := op["responses"].(map[string]interface{})["204"].(map[string]interface{})
+	if _, has := resp["content"]; has || resp["description"] != "No Content" {
+		t.Errorf("204 response = %v, want status-text description and no content", resp)
+	}
+}
+
+func TestSchemaToMap_UntypedAndConstraints(t *testing.T) {
+	if m := schemaToMap(models.Schema{}); len(m) != 0 {
+		t.Errorf("empty schema = %v, want {} (any value)", m)
+	}
+	one, ten, three := 1.0, 10.0, 3
+	m := schemaToMap(models.Schema{
+		Type: "integer", Minimum: &one, Maximum: &ten, ExclusiveMaximum: true, Default: 5,
+	})
+	if m["minimum"] != 1.0 || m["maximum"] != 10.0 || m["exclusiveMaximum"] != true || m["default"] != 5 {
+		t.Errorf("numeric constraints = %v", m)
+	}
+	m = schemaToMap(models.Schema{Type: "string", MinLength: &three})
+	if m["minLength"] != 3 {
+		t.Errorf("minLength = %v, want 3", m["minLength"])
+	}
+	m = schemaToMap(models.Schema{Type: "object", AdditionalProperties: models.Schema{Type: "string"}})
+	if ap, ok := m["additionalProperties"].(map[string]interface{}); !ok || ap["type"] != "string" {
+		t.Errorf("additionalProperties = %#v, want a nested schema map", m["additionalProperties"])
+	}
+	if m := schemaToMap(models.Schema{Type: "array"}); m["items"] == nil {
+		t.Errorf("array without items = %v, want items: {}", m)
 	}
 }

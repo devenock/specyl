@@ -144,3 +144,110 @@ func TestGenerateExampleFromSchema_BasicTypes(t *testing.T) {
 		})
 	}
 }
+
+func TestConvertToPostman_AuthBodyAndExamples(t *testing.T) {
+	g := &PostmanGenerator{config: &config.Config{}}
+	ok := map[int]models.Response{200: {Content: map[string]models.Content{
+		"application/json": {Schema: models.Schema{Type: "object", Properties: map[string]models.Schema{"id": {Type: "integer"}}}},
+	}}}
+	spec := &models.APISpec{Endpoints: []models.Endpoint{
+		{Method: "GET", Path: "/health", Summary: "Health", Responses: ok},
+		{
+			Method: "POST", Path: "/users/{id}/follow", Summary: "Follow user", Responses: ok,
+			Parameters: []models.Parameter{{Name: "id", In: "path", Required: true, Schema: models.Schema{Type: "string"}}},
+			Security:   []map[string][]string{{"BearerAuth": {}}},
+		},
+	}}
+
+	c := g.convertToPostman(spec)
+	if c.Auth == nil || c.Auth.Type != "bearer" {
+		t.Fatalf("collection auth = %+v, want bearer when any endpoint is protected", c.Auth)
+	}
+	health, follow := c.Item[0], c.Item[1]
+	if health.Name != "Health" {
+		t.Errorf("name = %q, want the endpoint summary", health.Name)
+	}
+	if health.Request.Auth == nil || health.Request.Auth.Type != "noauth" {
+		t.Errorf("public request auth = %+v, want noauth", health.Request.Auth)
+	}
+	if follow.Request.Auth != nil {
+		t.Errorf("protected request auth = %+v, want inherited (nil)", follow.Request.Auth)
+	}
+	if follow.Request.Body != nil || len(follow.Request.Header) != 0 {
+		t.Errorf("POST without a detected body got body=%+v headers=%+v, want neither", follow.Request.Body, follow.Request.Header)
+	}
+	if got := follow.Request.URL.Raw; got != "{{baseUrl}}/users/:id/follow" {
+		t.Errorf("url = %q, want Postman :id path variable", got)
+	}
+	if len(follow.Response) != 1 || follow.Response[0].Code != 200 || follow.Response[0].Body == "" {
+		t.Errorf("saved responses = %+v, want one 200 example with a body", follow.Response)
+	}
+}
+
+func TestConvertToPostman_NoAuthWhenNothingProtected(t *testing.T) {
+	g := &PostmanGenerator{config: &config.Config{}}
+	c := g.convertToPostman(&models.APISpec{Endpoints: []models.Endpoint{{Method: "GET", Path: "/a"}}})
+	if c.Auth != nil || c.Item[0].Request.Auth != nil {
+		t.Errorf("auth set on a collection with no protected endpoints")
+	}
+	for _, v := range c.Variable {
+		if v.Key == "bearerToken" {
+			t.Errorf("bearerToken variable emitted with no protected endpoints")
+		}
+	}
+}
+
+func TestConvertToPostman_SchemesAndFormBodies(t *testing.T) {
+	g := &PostmanGenerator{config: &config.Config{}}
+	str := models.Schema{Type: "string"}
+	spec := &models.APISpec{
+		SecuritySchemes: map[string]models.SecurityScheme{
+			"ApiKeyAuth": {Type: "apiKey", In: "header", Name: "X-API-Key"},
+			"BasicAuth":  {Type: "http", Scheme: "basic"},
+			"CookieAuth": {Type: "apiKey", In: "cookie", Name: "session_id"},
+		},
+		Endpoints: []models.Endpoint{
+			{Method: "GET", Path: "/a", Security: []map[string][]string{{"ApiKeyAuth": {}}}},
+			{Method: "GET", Path: "/b", Security: []map[string][]string{{"ApiKeyAuth": {}}}},
+			{Method: "GET", Path: "/admin", Security: []map[string][]string{{"BasicAuth": {}}}},
+			{Method: "GET", Path: "/me", Security: []map[string][]string{{"CookieAuth": {}}}},
+			{Method: "POST", Path: "/upload", RequestBody: &models.RequestBody{Content: map[string]models.Content{
+				"multipart/form-data": {Schema: models.Schema{Type: "object", Properties: map[string]models.Schema{
+					"file": {Type: "string", Format: "binary"}, "title": str,
+				}}},
+			}}},
+			{Method: "POST", Path: "/login", RequestBody: &models.RequestBody{Content: map[string]models.Content{
+				"application/x-www-form-urlencoded": {Schema: models.Schema{Type: "object", Properties: map[string]models.Schema{"username": str}}},
+			}}},
+		},
+	}
+	c := g.convertToPostman(spec)
+	if c.Auth == nil || c.Auth.Type != "apikey" {
+		t.Fatalf("collection auth = %+v, want apikey (the most-used scheme)", c.Auth)
+	}
+	byPath := map[string]PostmanItem{}
+	for _, it := range c.Item {
+		byPath[it.Request.URL.Raw] = it
+	}
+	if a := byPath["{{baseUrl}}/a"].Request.Auth; a != nil {
+		t.Errorf("/a auth = %+v, want inherited", a)
+	}
+	if a := byPath["{{baseUrl}}/admin"].Request.Auth; a == nil || a.Type != "basic" {
+		t.Errorf("/admin auth = %+v, want basic", a)
+	}
+	me := byPath["{{baseUrl}}/me"].Request
+	if len(me.Header) != 1 || me.Header[0].Key != "Cookie" || me.Header[0].Value != "session_id={{cookieAuth}}" {
+		t.Errorf("/me headers = %+v, want a Cookie header carrying the session", me.Header)
+	}
+	up := byPath["{{baseUrl}}/upload"].Request
+	if up.Body == nil || up.Body.Mode != "formdata" || len(up.Body.FormData) != 2 || up.Body.FormData[0].Type != "file" {
+		t.Errorf("/upload body = %+v, want formdata with a file field", up.Body)
+	}
+	if a := up.Auth; a == nil || a.Type != "noauth" {
+		t.Errorf("/upload auth = %+v, want noauth (public)", a)
+	}
+	login := byPath["{{baseUrl}}/login"].Request
+	if login.Body == nil || login.Body.Mode != "urlencoded" || len(login.Header) != 0 {
+		t.Errorf("/login body = %+v headers = %+v, want urlencoded and no manual Content-Type", login.Body, login.Header)
+	}
+}

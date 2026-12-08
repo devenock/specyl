@@ -1,0 +1,1199 @@
+components:
+  schemas:
+    Category:
+      properties:
+        description:
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        name:
+          type: string
+        product_count:
+          format: int64
+          type: integer
+        slug:
+          type: string
+      type: object
+    ChangePasswordRequest:
+      properties:
+        current_password:
+          type: string
+        new_password:
+          minLength: 8
+          type: string
+      required:
+        - current_password
+        - new_password
+      type: object
+    ConversionReport:
+      properties:
+        added_to_cart:
+          format: int64
+          type: integer
+        conversion_rate:
+          format: double
+          type: number
+        period:
+          type: string
+        purchased:
+          format: int64
+          type: integer
+        reached_checkout:
+          format: int64
+          type: integer
+        visits:
+          format: int64
+          type: integer
+      type: object
+    CreateProductRequest:
+      properties:
+        category:
+          type: string
+        description:
+          type: string
+        image_url:
+          type: string
+        name:
+          type: string
+        price:
+          exclusiveMinimum: true
+          format: double
+          minimum: 0
+          type: number
+        sku:
+          type: string
+        stock:
+          format: int64
+          minimum: 0
+          type: integer
+        tags:
+          items:
+            type: string
+          type: array
+      required:
+        - name
+        - price
+        - category
+      type: object
+    CreateReviewRequest:
+      properties:
+        body:
+          type: string
+        rating:
+          format: int64
+          maximum: 5
+          minimum: 1
+          type: integer
+        title:
+          type: string
+      required:
+        - rating
+        - title
+      type: object
+    CreateUserRequest:
+      properties:
+        email:
+          format: email
+          type: string
+        name:
+          type: string
+        password:
+          minLength: 8
+          type: string
+        phone:
+          type: string
+      required:
+        - name
+        - email
+        - password
+      type: object
+    LoginRequest:
+      properties:
+        email:
+          format: email
+          type: string
+        password:
+          type: string
+      required:
+        - email
+        - password
+      type: object
+    LoginResponse:
+      properties:
+        access_token:
+          type: string
+        expires_in:
+          format: int64
+          type: integer
+        refresh_token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+      type: object
+    PageMetric:
+      properties:
+        avg_time:
+          type: string
+        exit_rate:
+          format: double
+          type: number
+        path:
+          type: string
+        views:
+          format: int64
+          type: integer
+      type: object
+    Product:
+      properties:
+        active:
+          type: boolean
+        category:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        description:
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        image_url:
+          type: string
+        name:
+          type: string
+        price:
+          format: double
+          type: number
+        sale_price:
+          format: double
+          type: number
+        sku:
+          type: string
+        stock:
+          format: int64
+          type: integer
+        tags:
+          items:
+            type: string
+          type: array
+        updated_at:
+          format: date-time
+          type: string
+      type: object
+    ProductSales:
+      properties:
+        product_id:
+          format: int64
+          minimum: 0
+          type: integer
+        product_name:
+          type: string
+        revenue:
+          format: double
+          type: number
+        units_sold:
+          format: int64
+          type: integer
+      type: object
+    RefreshTokenRequest:
+      properties:
+        refresh_token:
+          type: string
+      required:
+        - refresh_token
+      type: object
+    RevenueReport:
+      properties:
+        discounts:
+          format: double
+          type: number
+        gross_revenue:
+          format: double
+          type: number
+        growth_percent:
+          format: double
+          type: number
+        net_revenue:
+          format: double
+          type: number
+        period:
+          type: string
+        refunds:
+          format: double
+          type: number
+        taxes:
+          format: double
+          type: number
+      type: object
+    Review:
+      properties:
+        body:
+          type: string
+        created_at:
+          format: date-time
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        product_id:
+          format: int64
+          minimum: 0
+          type: integer
+        rating:
+          format: int64
+          type: integer
+        title:
+          type: string
+        user_id:
+          format: int64
+          minimum: 0
+          type: integer
+        user_name:
+          type: string
+      type: object
+    SalesReport:
+      properties:
+        avg_order_value:
+          format: double
+          type: number
+        growth_percent:
+          format: double
+          type: number
+        period:
+          type: string
+        top_products:
+          items:
+            $ref: '#/components/schemas/ProductSales'
+          type: array
+        total_orders:
+          format: int64
+          type: integer
+        total_revenue:
+          format: double
+          type: number
+      type: object
+    StockUpdateRequest:
+      properties:
+        delta:
+          format: int64
+          type: integer
+        reason:
+          type: string
+      required:
+        - delta
+      type: object
+    TrafficReport:
+      properties:
+        avg_session_secs:
+          format: int64
+          type: integer
+        bounce_rate:
+          format: double
+          type: number
+        page_views:
+          format: int64
+          type: integer
+        period:
+          type: string
+        top_pages:
+          items:
+            $ref: '#/components/schemas/PageMetric'
+          type: array
+        unique_visitors:
+          format: int64
+          type: integer
+      type: object
+    UpdateProductRequest:
+      properties:
+        active:
+          type: boolean
+        category:
+          type: string
+        description:
+          type: string
+        image_url:
+          type: string
+        name:
+          type: string
+        price:
+          format: double
+          type: number
+        sale_price:
+          format: double
+          type: number
+        tags:
+          items:
+            type: string
+          type: array
+      type: object
+    UpdateUserRequest:
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+        role:
+          type: string
+      type: object
+    User:
+      properties:
+        active:
+          type: boolean
+        created_at:
+          format: date-time
+          type: string
+        email:
+          type: string
+        id:
+          format: int64
+          minimum: 0
+          type: integer
+        name:
+          type: string
+        phone:
+          type: string
+        role:
+          type: string
+        updated_at:
+          format: date-time
+          type: string
+      type: object
+  securitySchemes:
+    BearerAuth:
+      bearerFormat: JWT
+      description: JWT bearer token in the Authorization header (checked by JWTAuth)
+      scheme: bearer
+      type: http
+info:
+  title: ecommerce-gin
+  version: 1.0.0
+openapi: 3.0.3
+paths:
+  /api/v1/analytics/conversion:
+    get:
+      description: Returns funnel conversion rates from visit through purchase.
+      operationId: getConversionReport
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversionReport'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get conversion report
+      tags:
+        - analytics
+  /api/v1/analytics/revenue:
+    get:
+      description: Returns a detailed revenue breakdown for a given period. Includes gross revenue, refunds, discounts, taxes, and net figure.
+      operationId: getRevenueReport
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: currency
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevenueReport'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get revenue report
+      tags:
+        - analytics
+  /api/v1/analytics/sales:
+    get:
+      description: Returns aggregated sales metrics for a given time range. Use period=daily|weekly|monthly or supply explicit from/to date strings (YYYY-MM-DD).
+      operationId: getSalesReport
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesReport'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get sales report
+      tags:
+        - analytics
+  /api/v1/analytics/top-products:
+    get:
+      description: Returns the best-performing products ranked by revenue or units sold.
+      operationId: getTopProducts
+      parameters:
+        - in: query
+          name: metric
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  metric:
+                    type: string
+                  period:
+                    type: string
+                  products:
+                    items:
+                      $ref: '#/components/schemas/ProductSales'
+                    type: array
+                type: object
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get top products
+      tags:
+        - analytics
+  /api/v1/analytics/traffic:
+    get:
+      description: Returns visitor and page-view statistics for a given period.
+      operationId: getTrafficReport
+      parameters:
+        - in: query
+          name: period
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrafficReport'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get traffic report
+      tags:
+        - analytics
+  /api/v1/auth/login:
+    post:
+      description: Authenticates a user with email and password and returns a JWT token pair.
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      summary: Login
+      tags:
+        - auth
+  /api/v1/auth/refresh:
+    post:
+      description: Exchanges a valid refresh token for a new access token.
+      operationId: refreshToken
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      summary: Refresh token
+      tags:
+        - auth
+  /api/v1/auth/register:
+    post:
+      description: Creates a new customer account and returns a JWT token pair.
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      summary: Register
+      tags:
+        - auth
+  /api/v1/me:
+    get:
+      description: Returns the authenticated user's own account details.
+      operationId: getProfile
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get profile
+      tags:
+        - me
+    put:
+      description: Lets the authenticated user update their own account details.
+      operationId: updateProfile
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update profile
+      tags:
+        - me
+  /api/v1/me/password:
+    put:
+      description: Lets the authenticated user change their own password.
+      operationId: changePassword
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Change password
+      tags:
+        - me
+  /api/v1/products:
+    get:
+      description: Returns a paginated, filterable list of active products. Supports filtering by category, price range, and tag; sort by price or name.
+      operationId: listProducts
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            type: string
+        - in: query
+          name: tag
+          schema:
+            type: string
+        - in: query
+          name: min_price
+          schema:
+            type: string
+        - in: query
+          name: max_price
+          schema:
+            type: string
+        - in: query
+          name: sort
+          schema:
+            type: string
+        - in: query
+          name: active
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  limit:
+                    format: int64
+                    type: integer
+                  page:
+                    format: int64
+                    type: integer
+                  products:
+                    items:
+                      $ref: '#/components/schemas/Product'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      summary: List products
+      tags:
+        - products
+    post:
+      description: Adds a new product to the catalogue. Requires admin role.
+      operationId: createProduct
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Create product
+      tags:
+        - products
+  /api/v1/products/{id}:
+    delete:
+      description: Removes a product from the catalogue. Requires admin role.
+      operationId: deleteProduct
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+        - BearerAuth: []
+      summary: Delete product
+      tags:
+        - products
+    get:
+      description: Returns a single product by its ID, including full description and tags.
+      operationId: getProduct
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: OK
+      summary: Get product
+      tags:
+        - products
+    put:
+      description: Modifies an existing product's details. Requires admin role.
+      operationId: updateProduct
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update product
+      tags:
+        - products
+  /api/v1/products/{id}/reviews:
+    get:
+      description: Returns paginated customer reviews for a product.
+      operationId: getProductReviews
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: rating
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  avg_rating:
+                    format: double
+                    type: number
+                  reviews:
+                    items:
+                      $ref: '#/components/schemas/Review'
+                    type: array
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      summary: Get product reviews
+      tags:
+        - products
+    post:
+      description: Submits a customer review for a product. Requires authentication.
+      operationId: createReview
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReviewRequest'
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+          description: Created
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Create review
+      tags:
+        - products
+  /api/v1/products/{id}/stock:
+    patch:
+      description: Adjusts the available inventory count for a product. Use a positive delta to add stock and a negative delta to remove it.
+      operationId: updateStock
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockUpdateRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  new_stock:
+                    format: int64
+                    type: integer
+                  product_id:
+                    type: string
+                type: object
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update stock
+      tags:
+        - products
+  /api/v1/products/categories:
+    get:
+      description: Returns all product categories with their item counts.
+      operationId: listCategories
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  categories:
+                    items:
+                      $ref: '#/components/schemas/Category'
+                    type: array
+                type: object
+          description: OK
+      summary: List categories
+      tags:
+        - products
+  /api/v1/products/search:
+    get:
+      description: Performs a full-text search across product names, descriptions, and tags.
+      operationId: searchProducts
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: category
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  products:
+                    items:
+                      $ref: '#/components/schemas/Product'
+                    type: array
+                  query:
+                    type: string
+                  total:
+                    format: int64
+                    type: integer
+                type: object
+          description: OK
+      summary: Search products
+      tags:
+        - products
+  /api/v1/users:
+    get:
+      description: Returns a paginated list of all user accounts. Supports filtering by role (customer|admin) and searching by name or email.
+      operationId: listUsers
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: string
+        - in: query
+          name: role
+          schema:
+            type: string
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: active
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  limit:
+                    format: int64
+                    type: integer
+                  page:
+                    format: int64
+                    type: integer
+                  total:
+                    format: int64
+                    type: integer
+                  users:
+                    items:
+                      $ref: '#/components/schemas/User'
+                    type: array
+                type: object
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: List users
+      tags:
+        - users
+  /api/v1/users/{id}:
+    delete:
+      description: Permanently deactivates a user account. Requires admin privileges.
+      operationId: deleteUser
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+        - BearerAuth: []
+      summary: Delete user
+      tags:
+        - users
+    get:
+      description: Returns a single user account by ID.
+      operationId: getUser
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: OK
+      security:
+        - BearerAuth: []
+      summary: Get user
+      tags:
+        - users
+    put:
+      description: Modifies an existing user account. Requires admin privileges.
+      operationId: updateUser
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: OK
+        "400":
+          content:
+            application/json:
+              schema:
+                properties:
+                  error:
+                    type: string
+                type: object
+          description: Bad Request
+      security:
+        - BearerAuth: []
+      summary: Update user
+      tags:
+        - users
+  /health:
+    get:
+      operationId: getHealth
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  service:
+                    type: string
+                  status:
+                    type: string
+                type: object
+          description: OK
+      tags:
+        - health
+servers:
+  - description: Development server
+    url: http://localhost:8080
