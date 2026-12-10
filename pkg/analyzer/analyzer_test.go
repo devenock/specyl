@@ -11,7 +11,7 @@ import (
 	"github.com/devenock/specyl/pkg/models"
 )
 
-func writeProject(t *testing.T, files map[string]string) string {
+func writeProject(t testing.TB, files map[string]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	for rel, content := range files {

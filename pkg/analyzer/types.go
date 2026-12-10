@@ -25,6 +25,12 @@ func (a *Analyzer) assignComponentNames() {
 	}
 	sort.Strings(names)
 	taken := make(map[string]bool)
+	a.pinned = make(map[string]string, len(a.config.SchemaNames))
+	a.pinsUsed = make(map[string]bool)
+	for _, p := range a.config.SchemaNames {
+		a.pinned[p.Type] = p.Name
+		taken[p.Name] = true // reserved, so no other type takes a pinned name
+	}
 	for _, name := range names {
 		var structs []*typeInfo
 		for _, ti := range a.proj.types[name] {
@@ -34,11 +40,19 @@ func (a *Analyzer) assignComponentNames() {
 		}
 		sort.Slice(structs, func(i, j int) bool { return structs[i].file.dir < structs[j].file.dir })
 		for _, ti := range structs {
+			if pin, ok := a.pinnedName(ti); ok {
+				a.compNames[ti] = pin
+				a.typePackageName[name] = ti.file.ast.Name.Name
+				continue
+			}
 			comp := name
-			if len(structs) > 1 {
+			if len(structs) > 1 || taken[comp] {
 				comp = ti.file.ast.Name.Name + "." + name
-				for taken[comp] {
+				if taken[comp] {
 					comp = strings.ReplaceAll(strings.Trim(ti.file.dir, "./"), "/", ".") + "." + name
+				}
+				for n := 2; taken[comp]; n++ {
+					comp = ti.file.ast.Name.Name + "." + name + strconv.Itoa(n)
 				}
 			}
 			taken[comp] = true
@@ -46,6 +60,100 @@ func (a *Analyzer) assignComponentNames() {
 			a.typePackageName[name] = ti.file.ast.Name.Name
 		}
 	}
+	a.takenNames = taken
+}
+
+// typeKey identifies a declared type as <import path>.<Name>, the form
+// schema_names uses.
+func (a *Analyzer) typeKey(ti *typeInfo) string {
+	dir := ti.file.dir
+	var ipath string
+	switch {
+	case strings.HasPrefix(dir, extDirPrefix):
+		ipath = strings.TrimPrefix(dir, extDirPrefix)
+	case a.proj.module == "":
+		ipath = dir
+	case dir == ".":
+		ipath = a.proj.module
+	default:
+		ipath = a.proj.module + "/" + dir
+	}
+	return ipath + "." + ti.spec.Name.Name
+}
+
+func (a *Analyzer) pinnedName(ti *typeInfo) (string, bool) {
+	key := a.typeKey(ti)
+	name, ok := a.pinned[key]
+	if ok {
+		a.pinsUsed[key] = true
+	}
+	return name, ok
+}
+
+// ComponentTypes maps each documented component to the Go type it was built
+// from (<import path>.<Name>), the key schema_names takes.
+func (a *Analyzer) ComponentTypes() map[string]string {
+	out := make(map[string]string)
+	for ti, name := range a.compNames {
+		if _, documented := a.models[name]; documented {
+			out[name] = a.typeKey(ti)
+		}
+	}
+	return out
+}
+
+// UnusedSchemaNames lists schema_names entries that matched no documented
+// type, usually because the type was renamed or moved.
+func (a *Analyzer) UnusedSchemaNames() []string {
+	var out []string
+	for _, p := range a.config.SchemaNames {
+		if !a.pinsUsed[p.Type] {
+			out = append(out, p.Type)
+		}
+	}
+	return out
+}
+
+// nameExternalTypes names the struct types of a dependency package as it is
+// loaded: the bare type name when free, otherwise package-qualified.
+func (a *Analyzer) nameExternalTypes(tis []*typeInfo) {
+	for _, ti := range tis {
+		if _, ok := ti.spec.Type.(*ast.StructType); !ok {
+			continue
+		}
+		if pin, ok := a.pinnedName(ti); ok {
+			a.compNames[ti] = pin
+			continue
+		}
+		base := ti.spec.Name.Name
+		name := base
+		if a.takenNames[name] {
+			name = ti.file.ast.Name.Name + "." + base
+		}
+		for n := 2; a.takenNames[name]; n++ {
+			name = ti.file.ast.Name.Name + "." + base + strconv.Itoa(n)
+		}
+		a.takenNames[name] = true
+		a.compNames[ti] = name
+	}
+}
+
+// lookupAnyType resolves a type in the project, then in dependency packages.
+func (a *Analyzer) lookupAnyType(f *goFile, expr ast.Expr) *typeInfo {
+	if ti := a.proj.lookupType(f, expr); ti != nil {
+		return ti
+	}
+	switch t := expr.(type) {
+	case *ast.SelectorExpr:
+		return a.proj.lookupExternalType(f, t)
+	case *ast.StarExpr:
+		return a.lookupAnyType(f, t.X)
+	case *ast.IndexExpr:
+		return a.lookupAnyType(f, t.X)
+	case *ast.IndexListExpr:
+		return a.lookupAnyType(f, t.X)
+	}
+	return nil
 }
 
 // componentSchema returns (building on first use) the schema of a struct component.
@@ -145,7 +253,7 @@ func (a *Analyzer) embeddedProperties(f *goFile, expr ast.Expr, depth int) map[s
 			}
 		}
 	}
-	ti := a.proj.lookupType(f, expr)
+	ti := a.lookupAnyType(f, expr)
 	if ti == nil || a.building[ti] {
 		return out
 	}
@@ -153,9 +261,16 @@ func (a *Analyzer) embeddedProperties(f *goFile, expr ast.Expr, depth int) map[s
 	if !ok {
 		return out
 	}
-	a.building[ti] = true
-	s := a.structSchema(ti.file, st, depth+1)
-	delete(a.building, ti)
+	var s models.Schema
+	if inst := unstar(expr); len(typeArgsOf(inst)) > 0 && ti.spec.TypeParams != nil {
+		// An embedded generic (struct{ Envelope[User] }) promotes its instantiated fields.
+		ref := a.instantiate(f, ti, inst, depth)
+		s = a.typeRegistry[strings.TrimPrefix(ref.Ref, componentRefPrefix)]
+	} else {
+		a.building[ti] = true
+		s = a.structSchema(ti.file, st, depth+1)
+		delete(a.building, ti)
+	}
 	req := make(map[string]bool)
 	for _, r := range s.Required {
 		req[r] = true
@@ -198,6 +313,9 @@ func (a *Analyzer) typeSchemaDepth(f *goFile, expr ast.Expr, depth int) models.S
 	case *ast.StarExpr:
 		return a.typeSchemaDepth(f, t.X, depth+1)
 	case *ast.Ident:
+		if s, ok := a.boundTypeParam(t.Name, depth); ok {
+			return s
+		}
 		if s, ok := builtinSchema(t.Name); ok {
 			return s
 		}
@@ -211,15 +329,19 @@ func (a *Analyzer) typeSchemaDepth(f *goFile, expr ast.Expr, depth int) models.S
 				return s
 			}
 		}
-		if ti := a.proj.lookupType(f, t); ti != nil {
+		if ti := a.lookupAnyType(f, t); ti != nil {
 			return a.namedTypeSchema(ti, depth)
 		}
-		return models.Schema{} // a type from outside the project: shape unknown
+		return models.Schema{} // a type whose source isn't available: shape unknown
 	case *ast.IndexExpr, *ast.IndexListExpr:
-		if ti := a.proj.lookupType(f, t); ti != nil {
-			return a.namedTypeSchema(ti, depth)
+		ti := a.lookupAnyType(f, t)
+		if ti == nil {
+			return models.Schema{}
 		}
-		return models.Schema{}
+		if ti.spec.TypeParams != nil && len(ti.spec.TypeParams.List) > 0 {
+			return a.instantiate(f, ti, t, depth)
+		}
+		return a.namedTypeSchema(ti, depth)
 	case *ast.ArrayType:
 		if id, ok := t.Elt.(*ast.Ident); ok && (id.Name == "byte" || id.Name == "uint8") {
 			return models.Schema{Type: "string", Format: "byte"}
@@ -243,6 +365,13 @@ func (a *Analyzer) typeSchemaDepth(f *goFile, expr ast.Expr, depth int) models.S
 // namedTypeSchema resolves a declared project type: structs become $refs, other named types
 // resolve to their underlying schema, with an enum when the package declares typed constants.
 func (a *Analyzer) namedTypeSchema(ti *typeInfo, depth int) models.Schema {
+	// A type with its own encoding isn't written as its fields.
+	if a.proj.hasMethod(ti, "MarshalJSON") {
+		return models.Schema{Description: "Custom JSON encoding (" + ti.spec.Name.Name + ".MarshalJSON); shape not inferred"}
+	}
+	if a.proj.hasMethod(ti, "MarshalText") {
+		return models.Schema{Type: "string"}
+	}
 	switch st := ti.spec.Type.(type) {
 	case *ast.StructType:
 		if !ti.local {
@@ -274,10 +403,7 @@ func (a *Analyzer) namedTypeSchema(ti *typeInfo, depth int) models.Schema {
 func (a *Analyzer) enumValues(ti *typeInfo) []interface{} {
 	var out []interface{}
 	seen := make(map[string]bool)
-	for _, f := range a.proj.files {
-		if f.dir != ti.file.dir {
-			continue
-		}
+	for _, f := range a.proj.filesIn(ti.file.dir) {
 		for _, decl := range f.ast.Decls {
 			gd, ok := decl.(*ast.GenDecl)
 			if !ok || gd.Tok != token.CONST {
@@ -747,4 +873,11 @@ func typeExprToName(expr ast.Expr) string {
 		return typeExprToName(t.X)
 	}
 	return ""
+}
+
+func unstar(e ast.Expr) ast.Expr {
+	if st, ok := e.(*ast.StarExpr); ok {
+		return st.X
+	}
+	return e
 }

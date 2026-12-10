@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestRunInit_CreatesConfigWithDetectedFramework(t *testing.T) {
@@ -95,5 +97,46 @@ func TestRunInit_DoesNotFollowDanglingSymlink(t *testing.T) {
 	}
 	if _, err := os.Lstat(target); !os.IsNotExist(err) {
 		t.Fatalf("runInit followed the .specyl.yaml symlink and created %s", target)
+	}
+}
+
+func TestRunInit_WritesIntoGivenPath(t *testing.T) {
+	cwd := t.TempDir()
+	project := t.TempDir()
+	t.Chdir(cwd)
+	if err := os.WriteFile(filepath.Join(project, "go.mod"), []byte("module x\n\ngo 1.24\n\nrequire github.com/go-chi/chi/v5 v5.2.2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := runInit(initCmd, []string{project}); err != nil {
+		t.Fatalf("runInit: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(project, ".specyl.yaml")); err != nil {
+		t.Errorf("config was not written into the given path: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(cwd, ".specyl.yaml")); err == nil {
+		t.Error("config was written into the current directory instead of the given path")
+	}
+}
+
+// An active servers entry would override the port detected from the code.
+func TestRunInit_TemplateIsValidYAMLWithoutServers(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := runInit(initCmd, nil); err != nil {
+		t.Fatalf("runInit: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, ".specyl.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]interface{}
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
+		t.Fatalf("template is not valid YAML: %v", err)
+	}
+	if _, ok := cfg["servers"]; ok {
+		t.Error("template sets servers; it should leave them commented out")
+	}
+	if cfg["type"] != "swagger" || cfg["output"] != "./docs" {
+		t.Errorf("unexpected defaults: %v", cfg)
 	}
 }

@@ -43,6 +43,16 @@ type Endpoint struct {
 	HandlerName     string `json:"-" yaml:"-"`
 	HandlerPackage  string `json:"-" yaml:"-"`
 	RequestTypeName string `json:"-" yaml:"-"`
+
+	// Source is where the route is registered and its handler declared,
+	// written as x-specyl-source when source_locations is on.
+	Source *SourceLocation `json:"-" yaml:"-"`
+}
+
+// SourceLocation points at code as project-relative file:line.
+type SourceLocation struct {
+	Route   string
+	Handler string
 }
 
 // Parameter is a path, query, header or cookie parameter.
@@ -107,17 +117,42 @@ type Schema struct {
 
 // SecurityScheme is an OpenAPI 3.0 security scheme.
 type SecurityScheme struct {
-	Type         string `json:"type" yaml:"type"`                                     // "http" or "apiKey"
+	Type         string `json:"type" yaml:"type"`                                     // "http", "apiKey", "oauth2" or "openIdConnect"
 	Scheme       string `json:"scheme,omitempty" yaml:"scheme,omitempty"`             // http: "bearer" or "basic"
 	BearerFormat string `json:"bearerFormat,omitempty" yaml:"bearerFormat,omitempty"` // http bearer: e.g. "JWT"
 	In           string `json:"in,omitempty" yaml:"in,omitempty"`                     // apiKey: "header", "query" or "cookie"
 	Name         string `json:"name,omitempty" yaml:"name,omitempty"`                 // apiKey: header/query/cookie name
 	Description  string `json:"description,omitempty" yaml:"description,omitempty"`
 
+	// Flows and OpenIDConnectURL are only set for schemes declared in the config
+	// (security_schemes:); they are never inferred from code.
+	Flows            *OAuthFlows `json:"flows,omitempty" yaml:"flows,omitempty"`
+	OpenIDConnectURL string      `json:"openIdConnectUrl,omitempty" yaml:"openIdConnectUrl,omitempty"`
+
 	// ValuePrefix is a non-standard Authorization scheme the value must start with ("Token" in
 	// "Authorization: Token <jwt>"); such schemes are documented as an apiKey on Authorization.
 	ValuePrefix string `json:"-" yaml:"-"`
 }
+
+// OAuthFlows are the OAuth2 flows a declared oauth2 scheme supports.
+type OAuthFlows struct {
+	Implicit          *OAuthFlow `json:"implicit,omitempty" yaml:"implicit,omitempty"`
+	Password          *OAuthFlow `json:"password,omitempty" yaml:"password,omitempty"`
+	ClientCredentials *OAuthFlow `json:"clientCredentials,omitempty" yaml:"clientCredentials,omitempty"`
+	AuthorizationCode *OAuthFlow `json:"authorizationCode,omitempty" yaml:"authorizationCode,omitempty"`
+}
+
+// OAuthFlow is one OAuth2 flow. Scopes maps each scope to its description.
+type OAuthFlow struct {
+	AuthorizationURL string            `json:"authorizationUrl,omitempty" yaml:"authorizationUrl,omitempty"`
+	TokenURL         string            `json:"tokenUrl,omitempty" yaml:"tokenUrl,omitempty"`
+	RefreshURL       string            `json:"refreshUrl,omitempty" yaml:"refreshUrl,omitempty"`
+	Scopes           map[string]string `json:"scopes" yaml:"scopes"`
+}
+
+// UninferredResponseDescription marks the placeholder success response of an
+// operation whose response shape couldn't be traced.
+const UninferredResponseDescription = "Response shape could not be inferred"
 
 // FrameWorkType names a supported router.
 type FrameWorkType string

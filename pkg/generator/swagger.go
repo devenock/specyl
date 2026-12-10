@@ -3,6 +3,7 @@ package generator
 import (
 	"bytes"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"html"
 	"io/fs"
@@ -16,7 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-//go:embed swaggerui_assets/swagger-ui.css swaggerui_assets/swagger-ui-bundle.js swaggerui_assets/swagger-ui-standalone-preset.js
+//go:embed swaggerui_assets/swagger-ui.css swaggerui_assets/swagger-ui-bundle.js swaggerui_assets/oauth2-redirect.html swaggerui_assets/oauth2-redirect.js
 var swaggerUIAssets embed.FS
 
 const swaggerUIAssetsDir = "swaggerui_assets"
@@ -24,7 +25,13 @@ const swaggerUIAssetsDir = "swaggerui_assets"
 var swaggerUIAssetFiles = []string{
 	"swagger-ui.css",
 	"swagger-ui-bundle.js",
-	"swagger-ui-standalone-preset.js",
+}
+
+// oauthRedirectFiles complete an authorization code or implicit login in
+// Swagger UI's "Authorize" dialog; written only when such a flow is declared.
+var oauthRedirectFiles = []string{
+	"oauth2-redirect.html",
+	"oauth2-redirect.js",
 }
 
 // SwaggerGenerator writes OpenAPI 3.0 YAML and JSON plus a bundled Swagger UI.
@@ -39,7 +46,10 @@ func NewSwaggerGenerator(cfg *config.Config) *SwaggerGenerator {
 
 // Render produces openapi.yaml, openapi.json and the self-contained Swagger UI.
 func (g *SwaggerGenerator) Render(spec *models.APISpec) (map[string][]byte, error) {
-	openAPI := g.convertToOpenAPI(spec)
+	openAPI, _, err := Document(spec, g.config)
+	if err != nil {
+		return nil, err
+	}
 	yamlData, err := marshalYAML(openAPI)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode YAML: %w", err)
@@ -48,12 +58,20 @@ func (g *SwaggerGenerator) Render(spec *models.APISpec) (map[string][]byte, erro
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode JSON: %w", err)
 	}
+	page, err := g.swaggerUIPage(openAPI)
+	if err != nil {
+		return nil, err
+	}
 	files := map[string][]byte{
 		"openapi.yaml": yamlData,
 		"openapi.json": jsonData,
-		"index.html":   []byte(g.swaggerUIPage()),
+		"index.html":   page,
 	}
-	for _, name := range swaggerUIAssetFiles {
+	assets := swaggerUIAssetFiles
+	if needsOAuthRedirect(jsonData) {
+		assets = append(append([]string(nil), assets...), oauthRedirectFiles...)
+	}
+	for _, name := range assets {
 		data, err := fs.ReadFile(swaggerUIAssets, swaggerUIAssetsDir+"/"+name)
 		if err != nil {
 			return nil, fmt.Errorf("read embedded %s: %w", name, err)
@@ -63,13 +81,37 @@ func (g *SwaggerGenerator) Render(spec *models.APISpec) (map[string][]byte, erro
 	return files, nil
 }
 
+// needsOAuthRedirect reports whether the final document has an OAuth2 flow
+// that sends the browser back to a redirect page.
+func needsOAuthRedirect(doc []byte) bool {
+	var d struct {
+		Components struct {
+			SecuritySchemes map[string]struct {
+				Flows map[string]json.RawMessage `json:"flows"`
+			} `json:"securitySchemes"`
+		} `json:"components"`
+	}
+	if json.Unmarshal(doc, &d) != nil {
+		return false
+	}
+	for _, s := range d.Components.SecuritySchemes {
+		if _, ok := s.Flows["authorizationCode"]; ok {
+			return true
+		}
+		if _, ok := s.Flows["implicit"]; ok {
+			return true
+		}
+	}
+	return false
+}
+
 // Generate renders the spec and writes it to the output directory.
 func (g *SwaggerGenerator) Generate(spec *models.APISpec) error {
 	files, err := g.Render(spec)
 	if err != nil {
 		return err
 	}
-	if err := writeFiles(g.config.Output, files); err != nil {
+	if err := writeFiles(g.config.Output, files, g.config.Force); err != nil {
 		return err
 	}
 	if !g.config.Quiet {
@@ -155,17 +197,47 @@ func securitySchemesOf(spec *models.APISpec) map[string]models.SecurityScheme {
 
 func securitySchemeToMap(s models.SecurityScheme) map[string]interface{} {
 	out := map[string]interface{}{"type": s.Type}
-	if s.Type == "http" {
+	switch s.Type {
+	case "http":
 		out["scheme"] = s.Scheme
 		if s.BearerFormat != "" {
 			out["bearerFormat"] = s.BearerFormat
 		}
-	} else {
+	case "oauth2":
+		flows := map[string]interface{}{}
+		if s.Flows != nil {
+			for name, f := range map[string]*models.OAuthFlow{
+				"implicit": s.Flows.Implicit, "password": s.Flows.Password,
+				"clientCredentials": s.Flows.ClientCredentials, "authorizationCode": s.Flows.AuthorizationCode,
+			} {
+				if f != nil {
+					flows[name] = oauthFlowToMap(f)
+				}
+			}
+		}
+		out["flows"] = flows
+	case "openIdConnect":
+		out["openIdConnectUrl"] = s.OpenIDConnectURL
+	default:
 		out["in"] = s.In
 		out["name"] = s.Name
 	}
 	if s.Description != "" {
 		out["description"] = s.Description
+	}
+	return out
+}
+
+func oauthFlowToMap(f *models.OAuthFlow) map[string]interface{} {
+	scopes := make(map[string]interface{}, len(f.Scopes))
+	for k, v := range f.Scopes {
+		scopes[k] = v
+	}
+	out := map[string]interface{}{"scopes": scopes}
+	for k, v := range map[string]string{"authorizationUrl": f.AuthorizationURL, "tokenUrl": f.TokenURL, "refreshUrl": f.RefreshURL} {
+		if v != "" {
+			out[k] = v
+		}
 	}
 	return out
 }
@@ -256,6 +328,18 @@ func contentMapToMap(m map[string]models.Content) map[string]interface{} {
 // without a detected body gets no requestBody, and empty descriptions are omitted.
 func (g *SwaggerGenerator) convertEndpoint(endpoint models.Endpoint) map[string]interface{} {
 	operation := map[string]interface{}{}
+	if g.config.SourceLocations && endpoint.Source != nil {
+		src := map[string]interface{}{}
+		if endpoint.Source.Route != "" {
+			src["route"] = endpoint.Source.Route
+		}
+		if endpoint.Source.Handler != "" {
+			src["handler"] = endpoint.Source.Handler
+		}
+		if len(src) > 0 {
+			operation["x-specyl-source"] = src
+		}
+	}
 	if endpoint.OperationID != "" {
 		operation["operationId"] = endpoint.OperationID
 	}
@@ -336,7 +420,90 @@ func (g *SwaggerGenerator) convertEndpoint(endpoint models.Endpoint) map[string]
 	return operation
 }
 
+// marshalYAML encodes the document. yaml.v3 keeps every emitter event of a
+// document in memory, so one Encode call over a large spec costs hundreds of
+// MB. The top two levels (the root, then paths, components and so on) are
+// written key by key instead, and each path item or schema is encoded on its
+// own. yaml.v3 doesn't wrap lines, so indenting the pieces gives the same
+// bytes as encoding the whole document at once.
 func marshalYAML(data interface{}) ([]byte, error) {
+	m, ok := data.(map[string]interface{})
+	if !ok {
+		return encodeYAML(data)
+	}
+	var buf bytes.Buffer
+	if err := writeYAMLMap(&buf, m, "", 0); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+const yamlChunkDepth = 2
+
+func writeYAMLMap(buf *bytes.Buffer, m map[string]interface{}, indent string, depth int) error {
+	keys, err := yamlKeyOrder(m)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		v := m[k]
+		if child, ok := v.(map[string]interface{}); ok && len(child) > 0 && depth < yamlChunkDepth {
+			line, err := encodeYAML(map[string]interface{}{k: nil})
+			if err != nil {
+				return err
+			}
+			buf.WriteString(indent)
+			buf.Write(bytes.TrimSuffix(line, []byte(" null\n")))
+			buf.WriteString("\n")
+			if err := writeYAMLMap(buf, child, indent+"  ", depth+1); err != nil {
+				return err
+			}
+			continue
+		}
+		out, err := encodeYAML(map[string]interface{}{k: v})
+		if err != nil {
+			return err
+		}
+		for _, line := range bytes.SplitAfter(out, []byte("\n")) {
+			if len(line) == 0 {
+				continue
+			}
+			if len(line) > 1 {
+				buf.WriteString(indent)
+			}
+			buf.Write(line)
+		}
+	}
+	return nil
+}
+
+// yamlKeyOrder returns m's keys in the order yaml.v3 writes them, which is a
+// natural sort (/items2 before /items10), not sort.Strings.
+func yamlKeyOrder(m map[string]interface{}) ([]string, error) {
+	stub := make(map[string]interface{}, len(m))
+	for k := range m {
+		stub[k] = nil
+	}
+	data, err := encodeYAML(stub)
+	if err != nil {
+		return nil, err
+	}
+	var node yaml.Node
+	if err := yaml.Unmarshal(data, &node); err != nil {
+		return nil, err
+	}
+	if len(node.Content) == 0 {
+		return nil, nil
+	}
+	mapping := node.Content[0]
+	keys := make([]string, 0, len(mapping.Content)/2)
+	for i := 0; i < len(mapping.Content); i += 2 {
+		keys = append(keys, mapping.Content[i].Value)
+	}
+	return keys, nil
+}
+
+func encodeYAML(data interface{}) ([]byte, error) {
 	var buf bytes.Buffer
 	encoder := yaml.NewEncoder(&buf)
 	encoder.SetIndent(2)
@@ -349,8 +516,17 @@ func marshalYAML(data interface{}) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func (g *SwaggerGenerator) swaggerUIPage() string {
-	return `<!DOCTYPE html>
+// swaggerUIPage embeds the spec in the page instead of fetching openapi.json,
+// because browsers refuse fetch() from file:// and the page must work when
+// opened straight from disk. validatorUrl is off so Swagger UI never sends the
+// spec's URL to validator.swagger.io.
+func (g *SwaggerGenerator) swaggerUIPage(openAPI map[string]interface{}) ([]byte, error) {
+	// json.Marshal escapes <, > and &, so the spec can't close the script element.
+	spec, err := json.Marshal(openAPI)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode spec for Swagger UI: %w", err)
+	}
+	page := `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -364,23 +540,17 @@ func (g *SwaggerGenerator) swaggerUIPage() string {
 <body>
     <div id="swagger-ui"></div>
     <script src="./swagger-ui-bundle.js"></script>
-    <script src="./swagger-ui-standalone-preset.js"></script>
     <script>
         window.onload = function() {
             window.ui = SwaggerUIBundle({
-                url: "./openapi.json",
+                spec: ` + string(spec) + `,
                 dom_id: '#swagger-ui',
                 deepLinking: true,
                 persistAuthorization: true,
                 withCredentials: false,
-                presets: [
-                    SwaggerUIBundle.presets.apis,
-                    SwaggerUIStandalonePreset
-                ],
-                plugins: [
-                    SwaggerUIBundle.plugins.DownloadUrl
-                ],
-                layout: "StandaloneLayout",
+                validatorUrl: null,
+                presets: [SwaggerUIBundle.presets.apis],
+                layout: "BaseLayout",
                 requestInterceptor: function(req) {
                     if (req.body && !req.headers['Content-Type']) {
                         req.headers['Content-Type'] = 'application/json';
@@ -391,5 +561,7 @@ func (g *SwaggerGenerator) swaggerUIPage() string {
         };
     </script>
 </body>
-</html>`
+</html>
+`
+	return []byte(page), nil
 }

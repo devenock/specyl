@@ -17,10 +17,11 @@ import (
 // be resolved (it lives outside the project) does the name decide, and Bearer stays the default
 // because that is how most Go APIs authenticate.
 //
-// OAuth2 is deliberately not emitted as a scheme: a resource server only ever sees the access
-// token, which arrives as a bearer token, and the authorization/token URLs an OAuth2 scheme
-// requires are not something a server's routing code contains. Documenting it as Bearer is
-// what a client actually has to send.
+// OAuth2 and OpenID Connect are never inferred: a resource server only ever sees the access
+// token, which arrives as a bearer token, and the authorization/token URLs those schemes require
+// are not something a server's routing code contains. They are documented only when declared
+// under security_schemes: in the config (see auth_declared.go); otherwise such routes are Bearer,
+// which is what a client actually has to send.
 
 // authEvidence is what an auth middleware's code was seen doing.
 type authEvidence struct {
@@ -34,9 +35,16 @@ type authEvidence struct {
 	cookies []string
 }
 
+// Auth keys are internal strings naming the schemes protecting a route.
 // authAlternativeSep joins the scheme names of credentials a middleware accepts as alternatives
-// (any one of them authenticates), e.g. "TokenAuth|ApiKeyAuth".
-const authAlternativeSep = "|"
+// (any one of them authenticates), e.g. "TokenAuth\x1dApiKeyAuth". A scheme name may be followed by
+// authScopesSep and the scopes it requires, separated by authScopeSep. Control characters are used
+// because OAuth2 scope names may contain any printable character.
+const (
+	authAlternativeSep = "\x1d"
+	authScopesSep      = "\x1e"
+	authScopeSep       = "\x1f"
+)
 
 // securitySchemeFor classifies an auth middleware, registers its schemes and returns their names:
 // the primary credential first, then any alternative credentials the middleware also accepts.
@@ -68,7 +76,88 @@ func (a *Analyzer) securitySchemeFor(mw ast.Expr, scope *funcScope) string {
 			out = append(out, name)
 		}
 	}
-	return strings.Join(out, authAlternativeSep)
+	key := strings.Join(out, authAlternativeSep)
+	a.recordAuthFailures(key, mw, scope)
+	return key
+}
+
+func (a *Analyzer) recordAuthFailures(key string, mw ast.Expr, scope *funcScope) {
+	if scope == nil {
+		return
+	}
+	if a.authFailures == nil {
+		a.authFailures = make(map[string]map[int]models.Response)
+	}
+	if a.authFailures[key] == nil {
+		a.authFailures[key] = make(map[int]models.Response)
+	}
+	for code, r := range a.authFailureResponses(mw, scope) {
+		a.authFailures[key][code] = r
+	}
+}
+
+// authFailureResponses returns the 401 and 403 responses an auth middleware
+// writes itself, so protected operations document them. Only statuses found
+// in the middleware's code are returned; nothing is assumed.
+func (a *Analyzer) authFailureResponses(mw ast.Expr, scope *funcScope) map[int]models.Response {
+	var fns []*handlerFunc
+	addWithLiterals := func(hf *handlerFunc) {
+		fns = append(fns, hf)
+		ast.Inspect(hf.body, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.FuncLit); ok {
+				fns = append(fns, &handlerFunc{ftype: lit.Type, body: lit.Body, file: hf.file, fi: hf.fi, scope: hf.scope.child(lit.Type, lit.Body)})
+			}
+			return true
+		})
+	}
+	e := mw
+	for {
+		if p, ok := e.(*ast.ParenExpr); ok {
+			e = p.X
+			continue
+		}
+		if id, ok := e.(*ast.Ident); ok {
+			if v, ok := scope.values[id.Name]; ok && v != e {
+				e = v
+				continue
+			}
+		}
+		break
+	}
+	switch x := e.(type) {
+	case *ast.FuncLit:
+		addWithLiterals(&handlerFunc{ftype: x.Type, body: x.Body, file: scope.file, fi: scope.fn, scope: scope.child(x.Type, x.Body)})
+		e = nil
+	case *ast.CallExpr:
+		for _, arg := range x.Args {
+			if lit, ok := arg.(*ast.FuncLit); ok {
+				addWithLiterals(&handlerFunc{ftype: lit.Type, body: lit.Body, file: scope.file, fi: scope.fn, scope: scope.child(lit.Type, lit.Body)})
+			}
+		}
+		e = x.Fun
+	}
+	if e != nil {
+		for _, fn := range scope.resolveCallee(e) {
+			if hf := a.handlerFromDecl(fn); hf != nil {
+				addWithLiterals(hf)
+			}
+		}
+	}
+	out := make(map[int]models.Response)
+	for _, hf := range fns {
+		hp := a.paramsOf(hf)
+		if hp.style == styleUnknown {
+			continue
+		}
+		responses := make(map[int]models.Response)
+		a.collectResponses(&responseCtx{hf: hf, hp: hp}, responses, 1)
+		for code, r := range responses {
+			if code == 401 || code == 403 {
+				out[code] = r
+			}
+		}
+	}
+	return out
 }
 
 // alternatives are the other credential-like inputs the middleware reads besides the primary one,

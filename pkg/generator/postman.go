@@ -60,6 +60,7 @@ type PostmanAuth struct {
 	Bearer []PostmanAuthBearer `json:"bearer,omitempty"`
 	Basic  []PostmanAuthBearer `json:"basic,omitempty"`
 	APIKey []PostmanAuthBearer `json:"apikey,omitempty"`
+	OAuth2 []PostmanAuthBearer `json:"oauth2,omitempty"`
 }
 
 // PostmanAuthBearer is one key/value pair inside an auth block, whatever the auth type.
@@ -132,6 +133,15 @@ type PostmanVariable struct {
 
 // Render produces collection.json.
 func (g *PostmanGenerator) Render(spec *models.APISpec) (map[string][]byte, error) {
+	if len(g.config.Overlays) > 0 {
+		doc, _, err := Document(spec, g.config) // 3.1 output is converted back to 3.0 forms by SpecFromDocument
+		if err != nil {
+			return nil, err
+		}
+		if spec, err = SpecFromDocument(doc, spec, g.config.BasePath); err != nil {
+			return nil, err
+		}
+	}
 	data, err := marshalJSON(g.convertToPostman(spec))
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode collection: %w", err)
@@ -145,7 +155,7 @@ func (g *PostmanGenerator) Generate(spec *models.APISpec) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFiles(g.config.Output, files); err != nil {
+	if err := writeFiles(g.config.Output, files, g.config.Force); err != nil {
 		return err
 	}
 	if !g.config.Quiet {
@@ -338,6 +348,14 @@ func authVariables(name string, s models.SecurityScheme) []string {
 		return []string{"basicUsername", "basicPassword"}
 	case s.Type == "apiKey":
 		return []string{lowerFirst(name)}
+	case s.Type == "oauth2" && s.Flows != nil:
+		var vars []string
+		for _, p := range postmanAuth(name, s).OAuth2 {
+			if v, ok := strings.CutPrefix(p.Value, "{{"); ok && strings.HasSuffix(v, "}}") {
+				vars = append(vars, strings.TrimSuffix(v, "}}"))
+			}
+		}
+		return vars
 	}
 	return []string{"bearerToken"}
 }
@@ -366,6 +384,55 @@ func postmanAuth(name string, s models.SecurityScheme) *PostmanAuth {
 		return &PostmanAuth{Type: "apikey", APIKey: []PostmanAuthBearer{
 			kv("key", s.Name), kv("value", value), kv("in", s.In),
 		}}
+	case s.Type == "oauth2" && s.Flows != nil:
+		return postmanOAuth2(s.Flows, kv)
+	}
+	return &PostmanAuth{Type: "bearer", Bearer: []PostmanAuthBearer{kv("token", "{{bearerToken}}")}}
+}
+
+// postmanOAuth2 configures Postman's "Get New Access Token" for the first flow
+// it supports, requesting every scope the flow declares. Client credentials
+// stay variables.
+func postmanOAuth2(flows *models.OAuthFlows, kv func(k, v string) PostmanAuthBearer) *PostmanAuth {
+	type option struct {
+		flow  *models.OAuthFlow
+		grant string
+	}
+	for _, o := range []option{
+		{flows.AuthorizationCode, "authorization_code_with_pkce"},
+		{flows.ClientCredentials, "client_credentials"},
+		{flows.Password, "password_credentials"},
+		{flows.Implicit, "implicit"},
+	} {
+		if o.flow == nil {
+			continue
+		}
+		scopes := make([]string, 0, len(o.flow.Scopes))
+		for sc := range o.flow.Scopes {
+			scopes = append(scopes, sc)
+		}
+		sort.Strings(scopes)
+		params := []PostmanAuthBearer{
+			kv("grant_type", o.grant),
+			kv("clientId", "{{oauthClientId}}"),
+			kv("addTokenTo", "header"),
+		}
+		if o.flow.AuthorizationURL != "" {
+			params = append(params, kv("authUrl", o.flow.AuthorizationURL))
+		}
+		if o.flow.TokenURL != "" {
+			params = append(params, kv("accessTokenUrl", o.flow.TokenURL))
+		}
+		if o.grant != "implicit" {
+			params = append(params, kv("clientSecret", "{{oauthClientSecret}}"))
+		}
+		if o.grant == "authorization_code_with_pkce" {
+			params = append(params, kv("redirect_uri", "{{oauthRedirectUri}}"))
+		}
+		if len(scopes) > 0 {
+			params = append(params, kv("scope", strings.Join(scopes, " ")))
+		}
+		return &PostmanAuth{Type: "oauth2", OAuth2: params}
 	}
 	return &PostmanAuth{Type: "bearer", Bearer: []PostmanAuthBearer{kv("token", "{{bearerToken}}")}}
 }
@@ -549,6 +616,8 @@ func (g *PostmanGenerator) exampleResponses(endpoint models.Endpoint, request *P
 				}
 				if c.Example != nil {
 					ex.Body = fmt.Sprint(c.Example)
+				} else if s, ok := c.Schema.Example.(string); ok {
+					ex.Body = s
 				}
 			case strings.Contains(media, "xml"):
 				ex.PreviewLanguage = "xml"

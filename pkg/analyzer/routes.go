@@ -58,6 +58,7 @@ type routeRec struct {
 	handler    ast.Expr
 	scope      *funcScope
 	file       *goFile
+	pos        token.Pos // the route registration call
 }
 
 type concretePrefix struct {
@@ -257,7 +258,7 @@ func (rf *routeFlow) handleCall(call *ast.CallExpr, env routerEnv, scope *funcSc
 			if recv, ok := rf.eval(sel.X, env, scope, f, fi, true); ok {
 				rf.recs = append(rf.recs, routeRec{
 					method: method, path: path, val: recv,
-					inlineAuth: rf.anyAuth(mws, scope), handler: handler, scope: scope, file: f,
+					inlineAuth: rf.anyAuth(mws, scope), handler: handler, scope: scope, file: f, pos: call.Pos(),
 				})
 			}
 			return true
@@ -359,10 +360,38 @@ func derive(v routerVal, path string, auth string) routerVal {
 
 // innerAuth combines an outer and an inner scheme: middleware closer to the route wins.
 func innerAuth(outer, inner string) string {
-	if inner != "" {
+	if inner == "" {
+		return outer
+	}
+	return mergeScopes(outer, inner)
+}
+
+// mergeScopes combines stacked middleware enforcing the same declared scheme:
+// a group requiring orders:read and a route requiring orders:write means the
+// route needs both.
+func mergeScopes(outer, inner string) string {
+	if outer == "" || strings.Contains(outer, authAlternativeSep) || strings.Contains(inner, authAlternativeSep) {
 		return inner
 	}
-	return outer
+	oName, oScopes, _ := strings.Cut(outer, authScopesSep)
+	iName, iScopes, _ := strings.Cut(inner, authScopesSep)
+	if oName != iName || oScopes == "" {
+		return inner
+	}
+	set := make(map[string]bool)
+	for _, part := range []string{oScopes, iScopes} {
+		for _, sc := range strings.Split(part, authScopeSep) {
+			if sc != "" {
+				set[sc] = true
+			}
+		}
+	}
+	scopes := make([]string, 0, len(set))
+	for sc := range set {
+		scopes = append(scopes, sc)
+	}
+	sort.Strings(scopes)
+	return iName + authScopesSep + strings.Join(scopes, authScopeSep)
 }
 
 var routerConstructors = map[string]map[string]bool{
@@ -766,6 +795,9 @@ func isHandlerExpr(e ast.Expr) bool {
 // anyAuth returns the security scheme of the first middleware that looks like authentication.
 func (rf *routeFlow) anyAuth(mws []ast.Expr, scope *funcScope) string {
 	for _, mw := range mws {
+		if key, ok := rf.a.declaredAuth(mw, scope); ok {
+			return key
+		}
 		if rf.a.middlewareLooksLikeAuth(mw) {
 			return rf.a.securitySchemeFor(mw, scope)
 		}
@@ -884,6 +916,7 @@ type resolvedRoute struct {
 	handler ast.Expr
 	scope   *funcScope
 	file    *goFile
+	pos     token.Pos
 }
 
 func (rf *routeFlow) resolveAll() []resolvedRoute {
@@ -902,6 +935,7 @@ func (rf *routeFlow) resolveAll() []resolvedRoute {
 				handler: rec.handler,
 				scope:   rec.scope,
 				file:    rec.file,
+				pos:     rec.pos,
 			})
 		}
 	}

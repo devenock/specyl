@@ -20,7 +20,13 @@ const (
 	ExitRuntimeError = 2
 	// ExitCheckFailed means --check found stale docs, or --strict found undocumented endpoints.
 	ExitCheckFailed = 3
+	// ExitInterrupted follows the shell convention for a process stopped by Ctrl+C.
+	ExitInterrupted = 130
 )
+
+// errInterrupted is returned when the user cancels a prompt; Execute exits
+// without printing it.
+var errInterrupted = errors.New("interrupted")
 
 type exitCodeError struct {
 	err  error
@@ -101,6 +107,9 @@ func Execute() {
 	defer stop()
 
 	if err := rootCmd.ExecuteContext(ctx); err != nil {
+		if errors.Is(err, errInterrupted) {
+			os.Exit(ExitInterrupted)
+		}
 		fmt.Fprintln(os.Stderr, err)
 		code := ExitUsageError
 		var exitErr *exitCodeError

@@ -43,6 +43,20 @@ func WriteSwagAnnotations(projectPath string, endpoints []models.Endpoint, baseP
 	return written, nil
 }
 
+// SkippedRoutes lists the routes WriteSwagAnnotations can't annotate because
+// their handler is an anonymous function (swag reads comments above a named
+// declaration), formatted as "METHOD /path" and sorted.
+func SkippedRoutes(endpoints []models.Endpoint) []string {
+	var out []string
+	for _, ep := range endpoints {
+		if ep.SourceFile == "" || ep.HandlerName == "" {
+			out = append(out, ep.Method+" "+ep.Path)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 func writeSwagToFile(root *os.Root, projectPath, filePath, handlerName string, endpoints []models.Endpoint, basePath string, typePackageName map[string]string) (int, error) {
 	if len(endpoints) == 0 {
 		return 0, nil
@@ -194,7 +208,11 @@ func buildSwagBlock(ep models.Endpoint, all []models.Endpoint, basePath, handler
 	}
 	for _, req := range ep.Security {
 		for _, name := range sortedKeys(req) {
-			lines = append(lines, "// @Security "+escapeSwagLine(name))
+			line := "// @Security " + escapeSwagLine(name)
+			if scopes := req[name]; len(scopes) > 0 {
+				line += "[" + escapeSwagLine(strings.Join(scopes, ", ")) + "]"
+			}
+			lines = append(lines, line)
 		}
 	}
 	for _, e := range all {
@@ -363,6 +381,40 @@ func insertOrReplaceSwagBlock(content []byte, funcLine int, block []string) []by
 	return []byte(strings.Join(newLines, "\n"))
 }
 
+// oauth2Definition writes a declared OAuth2 scheme in swag's syntax. Swagger
+// 2.0 allows one flow per scheme, so the first of authorization code, client
+// credentials, password and implicit is used.
+func oauth2Definition(name string, flows *models.OAuthFlows) []string {
+	if flows == nil {
+		return nil
+	}
+	for _, f := range []struct {
+		flow *models.OAuthFlow
+		kind string
+	}{
+		{flows.AuthorizationCode, "accessCode"},
+		{flows.ClientCredentials, "application"},
+		{flows.Password, "password"},
+		{flows.Implicit, "implicit"},
+	} {
+		if f.flow == nil {
+			continue
+		}
+		lines := []string{"// @securityDefinitions.oauth2." + f.kind + " " + escapeSwagLine(name)}
+		if f.flow.TokenURL != "" {
+			lines = append(lines, "// @tokenUrl "+escapeSwagLine(f.flow.TokenURL))
+		}
+		if f.flow.AuthorizationURL != "" {
+			lines = append(lines, "// @authorizationUrl "+escapeSwagLine(f.flow.AuthorizationURL))
+		}
+		for _, sc := range sortedKeys(f.flow.Scopes) {
+			lines = append(lines, "// @scope."+escapeSwagLine(sc)+" "+escapeSwagLine(f.flow.Scopes[sc]))
+		}
+		return lines
+	}
+	return nil
+}
+
 // SecurityDefinitions returns the swag general-API-info lines (for the file swag init -g reads,
 // usually main.go) that declare the schemes the written @Security lines reference. They are
 // printed rather than written: that block's location and layout are the project's own.
@@ -383,6 +435,10 @@ func SecurityDefinitions(schemes map[string]models.SecurityScheme) []string {
 				"// @in header",
 				"// @name Authorization",
 				`// @description Type "Bearer" followed by a space and the token.`)
+		case s.Type == "oauth2":
+			lines = append(lines, oauth2Definition(name, s.Flows)...)
+		case s.Type == "openIdConnect":
+			lines = append(lines, "// ("+name+": OpenID Connect — Swagger 2.0 has no such scheme; documented in openapi.yaml only)")
 		case s.In == "cookie":
 			lines = append(lines, "// ("+name+": cookie "+s.Name+" — Swagger 2.0 has no cookie auth; documented in openapi.yaml only)")
 		default:

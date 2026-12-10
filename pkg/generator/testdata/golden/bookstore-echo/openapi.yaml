@@ -180,6 +180,15 @@ paths:
             Location:
               schema:
                 type: string
+        "401":
+          content:
+            application/json:
+              schema:
+                properties:
+                  message:
+                    type: string
+                type: object
+          description: Unauthorized
         "422":
           content:
             application/json:
@@ -211,6 +220,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                properties:
+                  message:
+                    type: string
+                type: object
+          description: Unauthorized
         "404":
           content:
             application/json:
@@ -290,6 +308,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                properties:
+                  message:
+                    type: string
+                type: object
+          description: Unauthorized
         "404":
           content:
             application/json:
@@ -365,12 +392,22 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
           description: Bad Request
+        "401":
+          content:
+            application/json:
+              schema:
+                properties:
+                  message:
+                    type: string
+                type: object
+          description: Unauthorized
         "404":
           content:
             application/json:
               schema:
                 properties:
-                  message: {}
+                  message:
+                    type: string
                 type: object
           description: Not Found
         "422":

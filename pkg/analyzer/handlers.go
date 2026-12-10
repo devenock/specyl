@@ -3,6 +3,7 @@ package analyzer
 import (
 	"go/ast"
 	"go/token"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -151,36 +152,78 @@ func (a *Analyzer) isHandlerShaped(hf *handlerFunc) bool {
 // paramsOf classifies a handler by its parameter types.
 func (a *Analyzer) paramsOf(hf *handlerFunc) handlerParams {
 	var hp handlerParams
-	if hf.ftype.Params == nil {
-		return hp
+	if hf.ftype.Params != nil {
+		for _, field := range hf.ftype.Params.List {
+			name := ""
+			if len(field.Names) > 0 {
+				name = field.Names[0].Name
+			}
+			classifyParam(&hp, name, field.Type, hf.file)
+		}
 	}
-	for _, field := range hf.ftype.Params.List {
-		name := ""
-		if len(field.Names) > 0 {
-			name = field.Names[0].Name
-		}
-		pkg, typ := qualifiedTypeParts(field.Type)
-		ipath := hf.file.imports[pkg]
-		switch {
-		case typ == "ResponseWriter" && ipath == "net/http":
-			hp.style, hp.writer = styleNetHTTP, name
-		case typ == "Request" && ipath == "net/http":
-			hp.req = name
-		case typ == "Context" && strings.HasPrefix(ipath, "github.com/gin-gonic/gin"):
-			if hp.ctx == "" {
-				hp.style, hp.ctx = styleGin, name
-			}
-		case typ == "Context" && strings.HasPrefix(ipath, "github.com/labstack/echo"):
-			if hp.ctx == "" {
-				hp.style, hp.ctx = styleEcho, name
-			}
-		case typ == "Ctx" && strings.HasPrefix(ipath, "github.com/gofiber/fiber"):
-			if hp.ctx == "" {
-				hp.style, hp.ctx = styleFiber, name
-			}
-		}
+	if hp.style == styleUnknown {
+		a.receiverContext(hf, &hp)
 	}
 	return hp
+}
+
+// receiverContext handles response helpers that are methods on a struct
+// holding the framework context, such as
+//
+//	type Gin struct{ C *gin.Context }
+//	func (g *Gin) Response(code int, data any) { g.C.JSON(code, data) }
+//
+// The context is then referred to as "g.C".
+func (a *Analyzer) receiverContext(hf *handlerFunc, hp *handlerParams) {
+	if hf.fi == nil || hf.fi.decl.Body != hf.body || hf.fi.decl.Recv == nil || len(hf.fi.decl.Recv.List) == 0 {
+		return
+	}
+	recv := hf.fi.decl.Recv.List[0]
+	if len(recv.Names) == 0 {
+		return
+	}
+	ti := a.proj.lookupType(hf.file, recv.Type)
+	if ti == nil {
+		return
+	}
+	st, ok := ti.spec.Type.(*ast.StructType)
+	if !ok {
+		return
+	}
+	var fieldHP handlerParams
+	for _, f := range st.Fields.List {
+		for _, n := range f.Names {
+			classifyParam(&fieldHP, recv.Names[0].Name+"."+n.Name, f.Type, ti.file)
+		}
+	}
+	if fieldHP.ctx != "" {
+		hp.style, hp.ctx = fieldHP.style, fieldHP.ctx
+	}
+}
+
+// classifyParam records a parameter (or receiver field) that is a request,
+// response writer or framework context.
+func classifyParam(hp *handlerParams, name string, typeExpr ast.Expr, file *goFile) {
+	pkg, typ := qualifiedTypeParts(typeExpr)
+	ipath := file.imports[pkg]
+	switch {
+	case typ == "ResponseWriter" && ipath == "net/http":
+		hp.style, hp.writer = styleNetHTTP, name
+	case typ == "Request" && ipath == "net/http":
+		hp.req = name
+	case typ == "Context" && strings.HasPrefix(ipath, "github.com/gin-gonic/gin"):
+		if hp.ctx == "" {
+			hp.style, hp.ctx = styleGin, name
+		}
+	case typ == "Context" && strings.HasPrefix(ipath, "github.com/labstack/echo"):
+		if hp.ctx == "" {
+			hp.style, hp.ctx = styleEcho, name
+		}
+	case typ == "Ctx" && strings.HasPrefix(ipath, "github.com/gofiber/fiber"):
+		if hp.ctx == "" {
+			hp.style, hp.ctx = styleFiber, name
+		}
+	}
 }
 
 // qualifiedTypeParts splits *pkg.Type into ("pkg", "Type").
@@ -209,11 +252,12 @@ func (a *Analyzer) buildEndpoint(rt resolvedRoute) (models.Endpoint, endpointGap
 	}
 	if rt.auth != "" {
 		// Each scheme is its own requirement: OpenAPI reads the list as "any one of these".
-		for _, name := range strings.Split(rt.auth, authAlternativeSep) {
-			ep.Security = append(ep.Security, map[string][]string{name: {}})
+		for _, alt := range strings.Split(rt.auth, authAlternativeSep) {
+			ep.Security = append(ep.Security, securityRequirement(alt))
 		}
 	}
 	gap := endpointGap{Method: rt.method, Path: rt.path}
+	ep.Source = &models.SourceLocation{Route: a.sourcePos(rt.pos)}
 
 	hf := a.resolveHandler(rt.handler, rt.scope, 0)
 	if hf == nil {
@@ -222,6 +266,9 @@ func (a *Analyzer) buildEndpoint(rt resolvedRoute) (models.Endpoint, endpointGap
 		return ep, gap
 	}
 	gap.Handler = hf.name
+	if hf.ftype != nil {
+		ep.Source.Handler = a.sourcePos(hf.ftype.Pos())
+	}
 	if hf.name != "" {
 		ep.HandlerName = hf.name
 		ep.Summary = humanizeHandlerName(hf.name)
@@ -238,6 +285,16 @@ func (a *Analyzer) buildEndpoint(rt resolvedRoute) (models.Endpoint, endpointGap
 	a.inferParameters(&ep, hf, hp)
 	for status, resp := range a.inferResponses(hf, hp) {
 		ep.Responses[status] = resp
+	}
+	failures := a.authFailures[rt.auth]
+	if failures == nil {
+		name, _, _ := strings.Cut(rt.auth, authScopesSep)
+		failures = a.authFailures[name]
+	}
+	for status, resp := range failures {
+		if _, ok := ep.Responses[status]; !ok {
+			ep.Responses[status] = resp
+		}
 	}
 	if !hasSuccessSchema(ep.Responses) {
 		gap.Reasons = append(gap.Reasons, "success response shape could not be inferred")
@@ -323,10 +380,23 @@ func operationIDFromRoute(method, path string) string {
 }
 
 // assignOperationIDs makes operationIds unique: a handler reused on several routes keeps
-// its name on the first and gets route-derived ids elsewhere.
+// its name on the first by path and method, and the others get route-derived ids.
+// Going by path rather than registration order means reordering route code never
+// renames an operation in generated clients.
 func assignOperationIDs(endpoints []models.Endpoint) {
+	order := make([]int, len(endpoints))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := endpoints[order[i]], endpoints[order[j]]
+		if a.Path != b.Path {
+			return a.Path < b.Path
+		}
+		return a.Method < b.Method
+	})
 	used := make(map[string]bool)
-	for i := range endpoints {
+	for _, i := range order {
 		ep := &endpoints[i]
 		id := ep.OperationID
 		if id == "" || used[id] {
@@ -497,26 +567,44 @@ func (a *Analyzer) inferParameters(ep *models.Endpoint, hf *handlerFunc, hp hand
 	readOf := make(map[ast.Expr]string) // read call -> key
 	key := func(r paramRead) string { return r.in + ":" + r.name }
 
-	ast.Inspect(hf.body, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
+	// Reads in the handler, and in project helpers it hands the request to
+	// (page := getPage(c)), two levels deep.
+	type visited struct {
+		body  *ast.BlockStmt
+		scope *funcScope
+	}
+	var bodies []visited
+	var visit func(body *ast.BlockStmt, hp handlerParams, scope *funcScope, depth int)
+	visit = func(body *ast.BlockStmt, hp handlerParams, scope *funcScope, depth int) {
+		bodies = append(bodies, visited{body, scope})
+		ast.Inspect(body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if r, ok := classifyParamRead(call, hp, scope); ok {
+				k := key(r)
+				if _, seen := reads[k]; !seen {
+					reads[k] = &found{read: r, schema: models.Schema{Type: "string"}}
+					order = append(order, k)
+				}
+				if s, ok := typedReadSchema(call); ok {
+					reads[k].schema = s
+				}
+				readOf[call] = k
+				return true
+			}
+			if depth < 2 && passesRequest(call, hp) {
+				if targets := scope.resolveCallee(call.Fun); len(targets) == 1 {
+					if sub := a.handlerFromDecl(targets[0]); sub != nil && sub.body != nil && sub.body != body {
+						visit(sub.body, a.delegateParams(sub, call, hp), sub.scope, depth+1)
+					}
+				}
+			}
 			return true
-		}
-		r, ok := classifyParamRead(call, hp, hf.scope)
-		if !ok {
-			return true
-		}
-		k := key(r)
-		if _, seen := reads[k]; !seen {
-			reads[k] = &found{read: r, schema: models.Schema{Type: "string"}}
-			order = append(order, k)
-		}
-		if s, ok := typedReadSchema(call); ok {
-			reads[k].schema = s
-		}
-		readOf[call] = k
-		return true
-	})
+		})
+	}
+	visit(hf.body, hp, hf.scope, 0)
 	// gorilla: vars := mux.Vars(r); vars["id"] / mux.Vars(r)["id"]
 	ast.Inspect(hf.body, func(n ast.Node) bool {
 		ix, ok := n.(*ast.IndexExpr)
@@ -548,41 +636,44 @@ func (a *Analyzer) inferParameters(ep *models.Endpoint, hf *handlerFunc, hp hand
 	})
 
 	// Conversions applied to a read, directly or through a variable: strconv.Atoi(c.Param("id")).
-	readKeyOf := func(e ast.Expr) string {
-		if k, ok := readOf[e]; ok {
-			return k
-		}
-		if id, ok := e.(*ast.Ident); ok {
-			if v, ok := hf.scope.values[id.Name]; ok {
-				return readOf[v]
+	for _, v := range bodies {
+		scope := v.scope
+		readKeyOf := func(e ast.Expr) string {
+			if k, ok := readOf[e]; ok {
+				return k
 			}
+			if id, ok := e.(*ast.Ident); ok {
+				if v, ok := scope.values[id.Name]; ok {
+					return readOf[v]
+				}
+			}
+			return ""
 		}
-		return ""
+		ast.Inspect(v.body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) == 0 {
+				return true
+			}
+			if s, ok := conversionSchema(call); ok {
+				if k := readKeyOf(call.Args[0]); k != "" {
+					reads[k].schema = s
+				}
+				return true
+			}
+			// A raw read passed to a project function that converts it there:
+			// FindArticles(c.Query("limit")) -> func FindArticles(limit string) { strconv.Atoi(limit) }
+			for i, arg := range call.Args {
+				k := readKeyOf(arg)
+				if k == "" || reads[k].schema.Type != "string" || reads[k].schema.Format != "" {
+					continue
+				}
+				if s, ok := a.calleeConvertsParam(scope, call, i); ok {
+					reads[k].schema = s
+				}
+			}
+			return true
+		})
 	}
-	ast.Inspect(hf.body, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) == 0 {
-			return true
-		}
-		if s, ok := conversionSchema(call); ok {
-			if k := readKeyOf(call.Args[0]); k != "" {
-				reads[k].schema = s
-			}
-			return true
-		}
-		// A raw read passed to a project function that converts it there:
-		// FindArticles(c.Query("limit")) -> func FindArticles(limit string) { strconv.Atoi(limit) }
-		for i, arg := range call.Args {
-			k := readKeyOf(arg)
-			if k == "" || reads[k].schema.Type != "string" || reads[k].schema.Format != "" {
-				continue
-			}
-			if s, ok := a.calleeConvertsParam(hf.scope, call, i); ok {
-				reads[k].schema = s
-			}
-		}
-		return true
-	})
 
 	for i := range ep.Parameters {
 		p := &ep.Parameters[i]

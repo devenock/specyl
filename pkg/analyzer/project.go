@@ -57,6 +57,7 @@ type project struct {
 	fileOf   map[*ast.File]*goFile
 	declFunc map[*ast.FuncDecl]*funcInfo
 	locals   map[*goFile][]localType
+	ext      *extPackages // dependency packages read for their types; nil when disabled
 }
 
 // localType is a type declared inside a function body, visible within [from, to).
