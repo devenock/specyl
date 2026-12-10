@@ -76,7 +76,8 @@ jobs:
 
       # Project-wide excludes, each inherent to what the tool does:
       #   G304       reading files found by walking the project; every read goes through os.Root
-      #   G204       launching the browser; the binary name is fixed, only argv varies
+      #   G204       running the browser, go vet, go list and git; binary names are fixed, only
+      #              argv varies, and import paths and git refs are validated before use
       #   G301/G306  generated docs and .specyl.yaml are meant to be shared, so 0755/0644
       - name: Run gosec
         run: gosec -exclude=G204,G301,G304,G306 ./...
@@ -84,3 +85,25 @@ jobs:
       - uses: golang/govulncheck-action@v1.1.0
         with:
           go-version-file: go.mod
+
+  action:
+    name: GitHub Action (${{ matrix.os }})
+    # Exercises action.yml end to end: install from a release, verify the
+    # checksum, and run against an example project.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./
+        with:
+          command: generate
+          working-directory: examples/ecommerce-gin
+          args: --type swagger --skip-build-check -o ${{ runner.temp }}/docs
+
+      - name: Output exists
+        shell: bash
+        run: test -s "$RUNNER_TEMP/docs/openapi.yaml"
