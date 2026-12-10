@@ -171,6 +171,9 @@ func resolveOverlays(v *viper.Viper, flagPaths []string, flagSet bool) ([]string
 		real := full
 		if r, err := filepath.EvalSymlinks(full); err == nil {
 			real = r
+		} else if fi, lerr := os.Lstat(full); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+			// A link whose target can't be resolved can't be shown to stay inside.
+			return nil, fmt.Errorf("overlay %q in %s is a symlink that can't be resolved", p, v.ConfigFileUsed())
 		}
 		rel, err := filepath.Rel(base, real)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
