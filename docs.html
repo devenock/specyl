@@ -431,6 +431,8 @@
         </div>
         <div class="nav-section">
           <span class="nav-label">Guides</span>
+          <a class="nav-link" href="#fixing">Fixing what it can't infer</a>
+          <a class="nav-link" href="#diff">Reviewing API changes</a>
           <a class="nav-link" href="#ci">Using it in CI</a>
           <a class="nav-link" href="#config">Configuration</a>
           <a class="nav-link" href="#auth">Auth detection</a>
@@ -505,7 +507,9 @@ specyl generate -y --type swagger</code></pre>
           <pre><code>specyl generate                                   <span class="c"># asks what to generate</span>
 specyl generate -y --type swagger                 <span class="c"># no prompts</span>
 specyl generate -y --type postman -o ./api-docs   <span class="c"># Postman, custom output dir</span>
-specyl generate ../billing-api -y --type swagger  <span class="c"># another project</span></code></pre>
+specyl generate ../billing-api -y --type swagger  <span class="c"># another project</span>
+specyl generate ./... -y                          <span class="c"># every module in a monorepo or go.work</span>
+specyl diff --base origin/main                    <span class="c"># what changed in the API, and is it breaking?</span></code></pre>
           <button class="copy-btn" type="button">Copy</button>
         </div>
 
@@ -519,10 +523,12 @@ specyl generate ../billing-api -y --type swagger  <span class="c"># another proj
             </tbody>
           </table>
         </div>
-        <p>Every run is a full scan, so the output always matches the code as it is now.</p>
+        <p>Every run is a full scan, so the output always matches the code as it is now. It takes about a second for a 2,000-endpoint project (<a href="https://github.com/devenock/specyl/blob/main/docs/PERFORMANCE.md" target="_blank" rel="noopener">benchmarks</a>).</p>
+        <p><code>--openapi-version 3.1</code> writes OpenAPI 3.1 instead of 3.0. <code>--source-locations</code> adds <code>x-specyl-source</code> with the route's and handler's <code>file:line</code> to every operation, so a reviewer can check what each one was inferred from.</p>
+        <p>In a monorepo, <code>specyl generate ./...</code> documents every module listed in <code>go.work</code>, or every directory with a <code>go.mod</code>. Each module uses its own <code>.specyl.yaml</code> and writes to its own <code>docs/</code>; the exit code is the worst any module returned.</p>
 
         <h3 id="usage-preview">Swagger preview</h3>
-        <p>After a <code>swagger</code> run, Specyl serves the docs on <code>127.0.0.1</code> and opens them in your browser. It uses your app's own port if it finds one in the source, otherwise <code>8765</code>. The server stops shortly after the page has loaded. It only starts when you run Specyl from a terminal. Use <code>--serve=false</code> to skip it. You can also open <code>docs/index.html</code> directly.</p>
+        <p>After a <code>swagger</code> run, Specyl serves the docs on <code>127.0.0.1</code> and opens them in your browser. It uses your app's own port if it finds one in the source, otherwise <code>8765</code>. The server stops shortly after the page has loaded. It only starts when you run Specyl from a terminal. Use <code>--serve=false</code> to skip it. You can also open <code>docs/index.html</code> directly: the spec is built in, so it works offline in any browser.</p>
 
         <h3 id="usage-postman">Importing into Postman</h3>
         <p>In Postman, click <strong>Import</strong> and choose <code>collection.json</code>, or drag the file into the sidebar. Specyl doesn't upload anything itself, and never needs a Postman API key.</p>
@@ -573,10 +579,13 @@ specyl generate ../billing-api -y --type swagger  <span class="c"># another proj
           <li><code>json</code>, <code>binding</code>/<code>validate</code> (<code>required</code>, <code>oneof</code>, <code>min</code>/<code>max</code>, <code>email</code>, <code>uuid</code>, …), <code>example</code>, <code>enums</code> and <code>format</code> tags</li>
           <li>Enums from typed constants, embedded structs (including <code>gorm.Model</code>), and map literals typed from their values</li>
           <li><code>time.Time</code>, <code>uuid.UUID</code>, <code>decimal.Decimal</code>, <code>json.RawMessage</code>, mongo <code>ObjectID</code>, <code>gorm.DeletedAt</code> and <code>sql.Null*</code> serialised the way <code>encoding/json</code> actually writes them</li>
+          <li>Generics, one component per instantiation: <code>Envelope[User]</code> becomes <code>Envelope_User</code></li>
+          <li>Types from other modules: a shared DTO module, a <code>replace</code>d directory, a <code>go.work</code> member or <code>vendor/</code>, read from source and offline</li>
+          <li>Types with their own <code>MarshalJSON</code> are marked as custom-encoded instead of described field by field; <code>MarshalText</code> types are strings</li>
         </ul>
 
         <h3 id="detects-auth">Auth</h3>
-        <p>Bearer (marked <code>JWT</code> when a JWT library is used), Basic, API keys in a header, query parameter or cookie, and custom <code>Authorization</code> prefixes such as <code>Token &lt;jwt&gt;</code>. The scheme comes from what the middleware's code checks. If it accepts more than one credential, each is listed as an alternative. See <a href="#auth">Auth detection</a>.</p>
+        <p>Bearer (marked <code>JWT</code> when a JWT library is used), Basic, API keys in a header, query parameter or cookie, and custom <code>Authorization</code> prefixes such as <code>Token &lt;jwt&gt;</code>. The scheme comes from what the middleware's code checks. If it accepts more than one credential, each is listed as an alternative. OAuth2, OpenID Connect or anything else can be <a href="#auth-declared">declared</a> and mapped to the middleware that enforces it. See <a href="#auth">Auth detection</a>.</p>
 
         <h3 id="detects-postman">Postman</h3>
         <ul>
@@ -587,24 +596,91 @@ specyl generate ../billing-api -y --type swagger  <span class="c"># another proj
 
         <h3 id="detects-not-yet">Not yet supported</h3>
         <ul>
-          <li>OAuth2 as its own scheme. Routes protected by OAuth2 are documented as Bearer, which is what the server receives. The token URLs and scopes OAuth2 needs aren't in the server's code, so they will come from <code>.specyl.yaml</code></li>
-          <li>Types from modules outside the scanned project, other than those listed above, show up as <code>{}</code></li>
+          <li>Routers wrapped in a project's own framework (for example, Gitea's) aren't recognised, so their routes aren't found</li>
+          <li>Types from a module that isn't downloaded yet show up as <code>{}</code>; the coverage report says which, and <code>go mod download</code> fixes it</li>
         </ul>
         <p>If Specyl misses a pattern your code uses, please <a href="https://github.com/devenock/specyl/issues" target="_blank" rel="noopener">open an issue</a> with a small example.</p>
+      </section>
+
+      <section class="section" id="fixing">
+        <h2>Fixing what it can't infer</h2>
+        <p>Don't edit the generated files; the next run overwrites them. Put the fix in <code>.specyl.yaml</code> instead, so it's applied on every run.</p>
+
+        <h3 id="fixing-overlays">Overlays</h3>
+        <p><a href="https://spec.openapis.org/overlay/v1.0.0.html" target="_blank" rel="noopener">OpenAPI Overlay</a> files are applied to the spec after it's generated, and the Postman collection is rebuilt from the result:</p>
+        <div class="code-block">
+          <pre><code><span class="c"># specyl.overlay.yaml</span>
+overlay: 1.0.0
+info: {title: Billing API fixes, version: "1"}
+actions:
+  - target: $.paths['/exports'].get.responses['200']
+    update:
+      description: CSV export
+      content:
+        text/csv:
+          schema: {type: string}
+  - target: $.paths['/exports'].get.responses['200'].content['application/json']
+    remove: true
+  - target: $.paths.*[?(@.operationId == 'deleteInvoice')]
+    update: {x-internal: true}</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <p>List the file under <code>overlays:</code> in <code>.specyl.yaml</code>, or pass <code>--overlay</code>. An endpoint missing from the coverage report counts as documented once an overlay describes its success response. An action that no longer matches anything prints a warning, and <code>--strict</code> fails on it.</p>
+
+        <h3 id="fixing-errors">One error shape</h3>
+        <p>Errors written by a shared helper often come out as <code>{}</code>. If every error has the same shape, declare it once. It fills only the 4xx/5xx bodies that couldn't be inferred:</p>
+        <div class="code-block">
+          <pre><code>error_response:
+  type: example.com/billing/internal/httperr.Error   <span class="c"># &lt;import path&gt;.&lt;TypeName&gt;</span></code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+
+        <h3 id="fixing-names">Stable schema names</h3>
+        <p>Renaming a Go type renames its schema, and with it the class in every generated client. Pin the name:</p>
+        <div class="code-block">
+          <pre><code>schema_names:
+  - type: example.com/billing/internal/invoices.Response
+    name: Invoice</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <p><code>specyl generate -v</code> lists every schema with the Go type it came from.</p>
+        <p>Details: <a href="https://github.com/devenock/specyl/blob/main/docs/CONFIGURATION.md#overlays" target="_blank" rel="noopener">CONFIGURATION.md</a></p>
+      </section>
+
+      <section class="section" id="diff">
+        <h2>Reviewing API changes</h2>
+        <p><code>specyl diff</code> compares the API in your working tree with another version and sorts every change by who it affects:</p>
+        <div class="code-block">
+          <pre><code>specyl diff --base origin/main               <span class="c"># against a git ref; your checkout isn't touched</span>
+specyl diff --old docs/openapi.json          <span class="c"># against a spec file</span>
+specyl diff --base v1.4.0 --format markdown  <span class="c"># also text (default) and json</span></code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Severity</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td>breaking</td><td>Existing clients stop working: removed endpoints, newly required inputs, removed response fields, narrowed types, new auth or OAuth2 scopes</td></tr>
+              <tr><td>warning</td><td>Fine on the wire, but generated SDKs or strict clients may break: renamed <code>operationId</code>s or schemas, new enum values in responses, removed response headers</td></tr>
+              <tr><td>info</td><td>Everything else</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>It exits with <code>3</code> when a change is at least as severe as <code>--fail-on</code> (default <code>breaking</code>). Request and response changes are judged separately, and a schema Specyl couldn't infer is never compared field by field, so it can't produce false alarms.</p>
       </section>
 
       <section class="section" id="ci">
         <h2>Using it in CI</h2>
         <p>Commit the generated docs, then fail the build when they're out of date or incomplete:</p>
         <div class="code-block">
-          <pre><code>- run: go install github.com/devenock/specyl@latest
+          <pre><code>- run: go install github.com/devenock/specyl@vX.Y.Z   <span class="c"># a version from the releases page</span>
 - run: specyl generate -y --type swagger --check --strict --skip-build-check</code></pre>
           <button class="copy-btn" type="button">Copy</button>
         </div>
         <ul>
           <li><code>-y</code> stops Specyl from prompting. Specyl also never prompts, or starts the Swagger preview, when it isn't attached to a terminal.</li>
           <li><code>--check</code> renders the docs in memory and compares them byte for byte with <code>./docs</code>, so a pull request that adds an endpoint without regenerating fails.</li>
-          <li><code>--strict</code> fails if any endpoint appears in the coverage report.</li>
+          <li><code>--strict</code> fails if any endpoint appears in the coverage report, if no endpoints were found at all, or if an overlay action, <code>schema_names</code> or <code>security_schemes</code> entry no longer matches anything.</li>
           <li><code>--skip-build-check</code> saves a <code>go vet</code> run that your pipeline probably does already.</li>
         </ul>
         <p>Run <code>--check</code> with the same settings you generated with, either the same flags or the same <code>.specyl.yaml</code>.</p>
@@ -618,9 +694,51 @@ specyl generate ../billing-api -y --type swagger  <span class="c"># another proj
               <tr><td><code>1</code></td><td>Usage or configuration error</td></tr>
               <tr><td><code>2</code></td><td>Runtime error</td></tr>
               <tr><td><code>3</code></td><td><code>--check</code> found stale docs, or <code>--strict</code> found gaps</td></tr>
+              <tr><td><code>130</code></td><td>Interrupted with Ctrl+C</td></tr>
             </tbody>
           </table>
         </div>
+
+        <h3 id="ci-action">GitHub Action</h3>
+        <p>The action installs a release binary, verified against the release's checksums, and runs <code>check</code>, <code>diff</code> or <code>generate</code>. With <code>diff</code> on a pull request, it posts the report as one comment that later runs update:</p>
+        <div class="code-block">
+          <pre><code>permissions:
+  contents: read
+  pull-requests: write        <span class="c"># only for the diff comment</span>
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0          <span class="c"># diff needs the base branch</span>
+  - uses: actions/setup-go@v5
+    with: {go-version: stable}
+  - uses: devenock/specyl@vX.Y.Z
+    with:
+      command: check
+  - uses: devenock/specyl@vX.Y.Z
+    with:
+      command: diff
+      args: --fail-on breaking</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <p>Inputs: <code>command</code>, <code>args</code>, <code>working-directory</code>, <code>base</code>, <code>comment</code>, <code>version</code>. Outputs: <code>breaking</code> and <code>report</code>. The report is also added to the job summary. On pull requests from forks the token can't comment, so you get a warning instead. Without <code>setup-go</code>, types from other modules show up as <code>{}</code>.</p>
+
+        <h3 id="ci-precommit">pre-commit</h3>
+        <div class="code-block">
+          <pre><code>repos:
+  - repo: https://github.com/devenock/specyl
+    rev: vX.Y.Z
+    hooks:
+      - id: specyl-check      <span class="c"># or specyl-generate</span></code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+
+        <h3 id="ci-gogenerate">go generate</h3>
+        <p>Pin the version in the repository instead of on each machine:</p>
+        <div class="code-block">
+          <pre><code>//go:generate go run github.com/devenock/specyl@vX.Y.Z generate -y -q</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <p>Or, with Go 1.24+, <code>go get -tool github.com/devenock/specyl@vX.Y.Z</code> and run <code>go tool specyl generate -y</code>. There's no Homebrew formula yet.</p>
 
         <h3 id="ci-makefile">Makefile target</h3>
         <div class="code-block">
@@ -641,7 +759,8 @@ specyl generate ../billing-api -y --type swagger  <span class="c"># another proj
         <p><code>specyl generate --show-config</code> prints the merged result.</p>
 
         <h3 id="config-file">The config file</h3>
-        <p><code>specyl init</code> writes a commented starter file, fills in the framework from <code>go.mod</code>, and won't overwrite an existing file. Commit it, since it never holds secrets.</p>
+        <p><code>specyl init</code> writes a commented starter file to the current directory, or to the one you pass (<code>specyl init ./api</code>). It fills in the framework from <code>go.mod</code> and won't overwrite an existing file. Every key is shown below; <code>servers</code> and <code>auth_middleware</code> start commented out, and the keys after them aren't in the starter file. Commit it, since it never holds secrets.</p>
+        <p><code>specyl generate ./api</code> reads <code>./api/.specyl.yaml</code>, and a relative <code>output</code> in it is taken from <code>./api</code>.</p>
         <div class="code-block">
           <pre><code>type: swagger            <span class="c"># swagger | postman</span>
 output: ./docs
@@ -651,11 +770,11 @@ version: "1.0.0"
 description: ""
 base_path: ""            <span class="c"># prefix added to every path</span>
 
-servers:
-  - url: http://localhost:8080
-    description: Development server
+servers:                 <span class="c"># empty = localhost on your app's port</span>
+  - url: https://api.example.com
+    description: Production
 
-exclude:                 <span class="c"># replaces the defaults</span>
+exclude:                 <span class="c"># names match anywhere, paths from the root; replaces the defaults</span>
   - vendor
   - node_modules
   - .git
@@ -663,7 +782,26 @@ exclude:                 <span class="c"># replaces the defaults</span>
   - tests
 
 auth_middleware:         <span class="c"># optional, see Auth detection</span>
-  - requireSession</code></pre>
+  - requireSession
+
+openapi_version: "3.0"   <span class="c"># 3.0 | 3.1</span>
+source_locations: false  <span class="c"># x-specyl-source on every operation</span>
+overlays:                <span class="c"># see Fixing what it can't infer</span>
+  - specyl.overlay.yaml
+schema_names:
+  - type: example.com/billing/internal/invoices.Response
+    name: Invoice
+error_response:
+  type: example.com/billing/internal/httperr.Error
+security_schemes:        <span class="c"># see Declared schemes</span>
+  - name: OAuth2
+    type: oauth2
+    middleware: [RequireScope]
+    flows:
+      client_credentials:
+        token_url: https://auth.example.com/oauth/token
+        scopes:
+          - {name: "invoices:read", description: Read invoices}</code></pre>
           <button class="copy-btn" type="button">Copy</button>
         </div>
 
@@ -672,7 +810,7 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
           <table>
             <thead><tr><th>Config key</th><th>Flag</th><th>Env var</th><th>Default</th></tr></thead>
             <tbody>
-              <tr><td><code>type</code></td><td><code>-t</code></td><td><code>SPECYL_TYPE</code></td><td>asked interactively</td></tr>
+              <tr><td><code>type</code></td><td><code>-t</code></td><td><code>SPECYL_TYPE</code></td><td>asked interactively; <code>swagger</code> with <code>-y</code></td></tr>
               <tr><td><code>output</code></td><td><code>-o</code></td><td><code>SPECYL_OUTPUT</code></td><td><code>./docs</code></td></tr>
               <tr><td><code>framework</code></td><td><code>-f</code></td><td><code>SPECYL_FRAMEWORK</code></td><td>from <code>go.mod</code></td></tr>
               <tr><td><code>title</code></td><td><code>--title</code></td><td><code>SPECYL_TITLE</code></td><td>module name</td></tr>
@@ -684,8 +822,12 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
               <tr><td><code>required_by_default</code></td><td><code>--required-by-default</code></td><td><code>SPECYL_REQUIRED_BY_DEFAULT</code></td><td><code>false</code></td></tr>
               <tr><td><code>strict</code></td><td><code>--strict</code></td><td><code>SPECYL_STRICT</code></td><td><code>false</code></td></tr>
               <tr><td><code>verbose</code> / <code>quiet</code></td><td><code>-v</code> / <code>-q</code></td><td><code>SPECYL_VERBOSE</code> / <code>SPECYL_QUIET</code></td><td><code>false</code></td></tr>
+              <tr><td><code>openapi_version</code></td><td><code>--openapi-version</code></td><td><code>SPECYL_OPENAPI_VERSION</code></td><td><code>3.0</code></td></tr>
+              <tr><td><code>source_locations</code></td><td><code>--source-locations</code></td><td><code>SPECYL_SOURCE_LOCATIONS</code></td><td><code>false</code></td></tr>
+              <tr><td><code>overlays</code></td><td><code>--overlay</code></td><td>none</td><td>none</td></tr>
               <tr><td><code>servers</code></td><td>none</td><td>none</td><td>none</td></tr>
               <tr><td><code>auth_middleware</code></td><td>none</td><td>none</td><td>name heuristic</td></tr>
+              <tr><td><code>schema_names</code>, <code>error_response</code>, <code>security_schemes</code></td><td>none</td><td>none</td><td>none</td></tr>
             </tbody>
           </table>
         </div>
@@ -694,7 +836,7 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
         <p><strong>required_by_default</strong>: normally a field is required only when it has a <code>required</code> binding or validate tag. With this set, every field without <code>omitempty</code> is required.</p>
 
         <h3 id="config-interactive">Interactive mode</h3>
-        <p><code>specyl generate</code> with no flags asks for the format, framework, title, description, version, base path and output directory. For Swagger, it also asks whether to write swag annotations. Anything already in <code>.specyl.yaml</code> becomes the default answer. If <code>type</code> and <code>framework</code> are set there, Specyl doesn't ask for them. When stdin isn't a terminal, Specyl never prompts, and it fails with a clear message if <code>type</code> is missing.</p>
+        <p><code>specyl generate</code> with no flags asks for the format, framework, title, description, version, base path and output directory. For Swagger, it also asks whether to write swag annotations into your source files; the default is No. Anything already in <code>.specyl.yaml</code> becomes the default answer. If <code>type</code> and <code>framework</code> are set there, Specyl doesn't ask for them. When stdin isn't a terminal, Specyl never prompts: with <code>-y</code> it writes Swagger if no type is set, and without it, it fails with a clear message. Ctrl+C exits with code <code>130</code> without writing anything.</p>
 
         <p>Full reference: <a href="https://github.com/devenock/specyl/blob/main/docs/CONFIGURATION.md" target="_blank" rel="noopener">CONFIGURATION.md</a></p>
       </section>
@@ -734,8 +876,29 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
           </table>
         </div>
 
-        <h3 id="auth-oauth2">OAuth2</h3>
-        <p>Documented as Bearer, because a resource server only ever sees the access token. The authorization and token URLs that an OAuth2 scheme needs aren't in your code. Support for declaring them in <code>.specyl.yaml</code> is planned.</p>
+        <h3 id="auth-declared">Declared schemes (OAuth2, OpenID Connect)</h3>
+        <p>OAuth2 and OpenID Connect are never inferred: the authorization and token URLs they need aren't in your code. Declare them, and the middleware that enforces each, in <code>.specyl.yaml</code>:</p>
+        <div class="code-block">
+          <pre><code>security_schemes:
+  - name: OAuth2
+    type: oauth2              <span class="c"># oauth2 | openIdConnect | http | apiKey</span>
+    middleware: [RequireScope]
+    flows:
+      authorization_code:
+        authorization_url: https://auth.example.com/authorize
+        token_url: https://auth.example.com/oauth/token
+        scopes:
+          - {name: "orders:read", description: Read orders}
+          - {name: "orders:write", description: Create orders}</code></pre>
+          <button class="copy-btn" type="button">Copy</button>
+        </div>
+        <ul>
+          <li>Routes behind that middleware use the declared scheme instead of the inferred one.</li>
+          <li>Required scopes come from the middleware's string arguments that name a declared scope: <code>RequireScope("orders:write")</code>, or a constant holding it. Anything else is ignored. A route under a group with the same middleware needs both sets of scopes.</li>
+          <li>Swagger UI's <strong>Authorize</strong> dialog offers each flow. For the authorization code and implicit flows, Specyl also writes <code>oauth2-redirect.html</code>; register its URL as a callback with your identity provider.</li>
+          <li>The Postman collection uses OAuth 2.0 auth, with the client ID and secret as collection variables.</li>
+        </ul>
+        <p>Without a declaration, OAuth2-protected routes are documented as Bearer, which is what the server actually receives.</p>
       </section>
 
       <section class="section" id="docker">
@@ -745,7 +908,8 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
   ghcr.io/devenock/specyl:latest generate -y --type swagger</code></pre>
           <button class="copy-btn" type="button">Copy</button>
         </div>
-        <p>The image runs as a non-root user. If the files it writes end up with the wrong owner, add <code>--user "$(id -u):$(id -g)"</code>. The image has no Go toolchain, so the <code>go vet</code> pre-flight check is skipped.</p>
+        <p>On Linux, add <code>--user "$(id -u):$(id -g)"</code>. The image runs as a non-root user that doesn't own your folder, so without it Specyl can't write <code>docs/</code>. Docker Desktop on macOS and Windows maps ownership for you.</p>
+        <p>The image has no Go toolchain, so the <code>go vet</code> pre-flight check is skipped. The browser preview is skipped too; open <code>docs/index.html</code> directly, which works offline.</p>
         <p>To build the image yourself, run <code>docker build -t specyl .</code> from the repository root.</p>
       </section>
 
@@ -757,17 +921,21 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
             <tbody>
               <tr><td><code>-t, --type</code></td><td><code>swagger</code> or <code>postman</code></td></tr>
               <tr><td><code>-o, --output</code></td><td>Output directory (default <code>./docs</code>)</td></tr>
-              <tr><td><code>-y, --no-interactive</code></td><td>Never prompt; use flags, env and config only</td></tr>
+              <tr><td><code>-y, --no-interactive</code></td><td>Never prompt; use flags, env and config only. Writes Swagger if no type is set</td></tr>
               <tr><td><code>-f, --framework</code></td><td><code>gin</code>, <code>echo</code>, <code>fiber</code>, <code>gorilla</code> or <code>chi</code>, when auto-detection can't decide</td></tr>
               <tr><td><code>--check</code></td><td>Write nothing; exit <code>3</code> if the files in <code>--output</code> are missing or out of date</td></tr>
-              <tr><td><code>--strict</code></td><td>Exit <code>3</code> if any endpoint's handler or success response couldn't be inferred</td></tr>
+              <tr><td><code>--strict</code></td><td>Exit <code>3</code> if no endpoints were found, if any endpoint's handler or success response couldn't be inferred, or if an overlay action, <code>schema_names</code> or <code>security_schemes</code> entry matches nothing</td></tr>
               <tr><td><code>--dry-run</code></td><td>Print what would be generated, including coverage, without writing</td></tr>
               <tr><td><code>--tags</code></td><td>Keep only these tags (<code>users</code>) or drop them (<code>!internal</code>), comma-separated</td></tr>
-              <tr><td><code>--exclude</code></td><td>Directory names to skip. Replaces the default list</td></tr>
+              <tr><td><code>--exclude</code></td><td>Directories to skip: a name matches anywhere, a path such as <code>internal/legacy</code> matches from the project root. Replaces the default list</td></tr>
               <tr><td><code>--required-by-default</code></td><td>Treat every field without <code>omitempty</code> as required</td></tr>
+              <tr><td><code>--overlay</code></td><td>Apply an OpenAPI Overlay file to the output (repeatable; replaces <code>overlays:</code> from the config)</td></tr>
+              <tr><td><code>--openapi-version</code></td><td><code>3.0</code> (default) or <code>3.1</code></td></tr>
+              <tr><td><code>--source-locations</code></td><td>Add <code>x-specyl-source</code> (route and handler <code>file:line</code>) to every operation</td></tr>
               <tr><td><code>--title</code>, <code>--version</code>, <code>--description</code>, <code>--base-path</code></td><td>Spec metadata</td></tr>
-              <tr><td><code>--serve</code></td><td>Preview the Swagger UI after generating (default <code>true</code>, terminals only)</td></tr>
-              <tr><td><code>--write-annotations</code></td><td>Also write swag-style <code>// @...</code> comments above each handler, if you want to move to swag. Prints the <code>@securityDefinitions</code> lines to add to your main package</td></tr>
+              <tr><td><code>--force</code></td><td>Overwrite files in <code>--output</code> that Specyl didn't create</td></tr>
+              <tr><td><code>--serve</code></td><td>Preview the Swagger UI after generating (default <code>true</code>, terminals only, never in Docker)</td></tr>
+              <tr><td><code>--write-annotations</code></td><td>Only for moving from Specyl to swag: writes swag-style <code>// @...</code> comments above each named handler. Specyl never reads them. Routes with inline handlers are listed instead. Prints the <code>@securityDefinitions</code> lines to add to your main package</td></tr>
               <tr><td><code>--skip-build-check</code></td><td>Don't run <code>go vet ./...</code> first. The check only warns and never blocks generation</td></tr>
               <tr><td><code>--show-config</code></td><td>Print the merged configuration and exit</td></tr>
               <tr><td><code>--config</code></td><td>Config file path (default <code>.specyl.yaml</code>)</td></tr>
@@ -780,7 +948,7 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
 
       <section class="section" id="security">
         <h2>Security</h2>
-        <p>Specyl parses your source but never builds or runs it, apart from the optional <code>go vet</code> check.</p>
+        <p>Specyl parses your source but never builds or runs it. The only programs it starts are the optional <code>go vet</code> check, <code>go list</code> (offline, with <code>GOPROXY=off</code>) to find the source of packages in other modules, and <code>git archive</code> for <code>specyl diff --base</code>, which reads the ref without touching your checkout.</p>
         <ul>
           <li><strong>File access stays in the project.</strong> All reads and writes go through Go's <code>os.Root</code>, so symlinks and <code>..</code> paths can't reach outside the directory.</li>
           <li><strong>Config can't redirect output.</strong> If <code>output</code> comes from a config file or environment variable and points outside the current directory, Specyl refuses to write there. A path you type with <code>-o</code> is trusted.</li>
@@ -799,6 +967,7 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
 
         <h3 id="ts-no-endpoints">No endpoints found</h3>
         <ul>
+          <li>Specyl prints the cause it can see: only nested modules, a subfolder of a module, a <code>--tags</code> filter that removed everything, or an unsupported router.</li>
           <li>Run from the folder with <code>go.mod</code>, or pass the project path.</li>
           <li>If the framework wasn't detected, pass <code>--framework</code>.</li>
           <li>Routes in <code>vendor</code>, <code>test</code> or <code>tests</code> are skipped by default, and a custom <code>exclude</code> list replaces the defaults.</li>
@@ -809,10 +978,19 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
         <p>Specyl won't guess between two routers. Pass <code>--framework</code> or set <code>framework:</code> in the config file. Dependencies marked <code>// indirect</code> don't count.</p>
 
         <h3 id="ts-not-inferred">Response shape could not be inferred</h3>
-        <p>Specyl couldn't trace the handler's success response. Usually this is because the response is written through an interface or function value, uses a type from another module, or is streamed. The endpoint is listed in the coverage report, and <code>--strict</code> fails on it.</p>
+        <p>Specyl couldn't trace the handler's success response. Usually this is because the response is written through an interface or function value, uses a type from a module that isn't downloaded, or is streamed. The endpoint is listed in the coverage report, and <code>--strict</code> fails on it. Describe the response in an <a href="#fixing-overlays">overlay</a> and it counts as documented.</p>
+
+        <h3 id="ts-external">Types from another module show up as {}</h3>
+        <p>That module isn't in the module cache, and Specyl reads dependencies offline. Run <code>go mod download</code> first; the coverage report names the packages it couldn't read.</p>
+
+        <h3 id="ts-stale-fixes">An overlay action or schema_names entry matched nothing</h3>
+        <p>A route, <code>operationId</code> or type was probably renamed. Update the target, or use <code>specyl generate -v</code> to find the type's new name.</p>
+
+        <h3 id="ts-diff-ref">specyl diff: git ref not found</h3>
+        <p>Fetch it first (<code>git fetch origin main</code>), or in GitHub Actions check out with <code>fetch-depth: 0</code>. <code>--old docs/openapi.json</code> needs no git at all.</p>
 
         <h3 id="ts-auth">Wrong or missing auth on a route</h3>
-        <p><code>-v</code> lists the middleware that matched. Set <a href="#auth"><code>auth_middleware</code></a> if the name heuristic is wrong. Middleware from a third-party package can't be read, so it's documented as Bearer.</p>
+        <p><code>-v</code> lists the middleware that matched. Set <a href="#auth"><code>auth_middleware</code></a> if the name heuristic is wrong. Middleware from a third-party package can't be read, so it's documented as Bearer unless you <a href="#auth-declared">declare its scheme</a>.</p>
 
         <h3 id="ts-vet">Does not currently pass go vet</h3>
         <p>This is only a warning, and docs are still generated. Use <code>-v</code> to see the vet output, or <code>--skip-build-check</code> to skip the check.</p>
@@ -821,13 +999,22 @@ auth_middleware:         <span class="c"># optional, see Auth detection</span>
         <p>Those files have syntax errors, so anything declared in them is missing. <code>-v</code> lists them.</p>
 
         <h3 id="ts-config">Config file ignored</h3>
-        <p>It has to be in the directory you run from, or passed with <code>--config</code>. Keys use underscores (<code>base_path</code>). Check what was loaded with <code>--show-config</code>.</p>
+        <p>Specyl reads it from the project you pass, falling back to the current directory, or from <code>--config</code>. An unknown <code>framework</code> value is an error. Keys use underscores (<code>base_path</code>). Check what was loaded with <code>--show-config</code>.</p>
 
         <h3 id="ts-check">--check fails right after generating</h3>
-        <p>Run <code>--check</code> with the same output, type, title, base path, tags and config file you generated with.</p>
+        <p>Run <code>--check</code> with the same output, type, title, base path, tags, overlays and config file you generated with. With <code>source_locations</code> on, moving code around a route changes its line number, so regenerate after such edits.</p>
 
         <h3 id="ts-output">Output directory resolves outside the current directory</h3>
         <p>This is the <a href="#security">output guard</a>. Pass the path with <code>-o</code> if you meant it.</p>
+
+        <h3 id="ts-foreign">Output directory already contains files Specyl didn't generate</h3>
+        <p>Specyl won't overwrite an <code>index.html</code>, <code>openapi.*</code> or <code>collection.json</code> it didn't write. Pick another directory, or pass <code>--force</code>. Re-running over Specyl's own output never needs it.</p>
+
+        <h3 id="ts-docker-perm">Permission denied in Docker</h3>
+        <p>On Linux, run the image as yourself with <code>--user "$(id -u):$(id -g)"</code>.</p>
+
+        <h3 id="ts-failed-load">Swagger UI shows "Failed to load API definition"</h3>
+        <p>Older versions fetched <code>openapi.json</code>, which browsers block for pages opened from disk. The spec is now built into <code>index.html</code>, so regenerate and open the file directly.</p>
 
         <p>Full guide: <a href="https://github.com/devenock/specyl/blob/main/docs/TROUBLESHOOTING.md" target="_blank" rel="noopener">TROUBLESHOOTING.md</a></p>
       </section>
