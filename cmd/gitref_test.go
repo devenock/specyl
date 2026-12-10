@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -41,8 +42,10 @@ func TestSnapshotRef_ExtractsProjectAtRefWithoutTouchingTheRepo(t *testing.T) {
 	}
 	defer snap.cleanup()
 
+	// git archive converts line endings like a checkout does (core.autocrlf on
+	// Windows), which Go source doesn't care about; only the content matters.
 	got, err := os.ReadFile(filepath.Join(snap.project, "main.go"))
-	if err != nil || string(got) != "package main // v1\n" {
+	if err != nil || strings.ReplaceAll(string(got), "\r\n", "\n") != "package main // v1\n" {
 		t.Errorf("main.go at HEAD = %q, %v", got, err)
 	}
 	if _, err := os.Stat(filepath.Join(snap.tmp, "other")); err == nil {

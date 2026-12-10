@@ -62,10 +62,23 @@ func TestResolveOverlays_ConfigPathsAreRelativeToConfigAndContained(t *testing.T
 		t.Errorf("err = %v, want a refusal for a path outside the config directory", err)
 	}
 
-	if err := os.Symlink("/etc/hosts", filepath.Join(dir, "link.yaml")); err == nil {
-		v = loadTestConfig(t, dir, "overlays:\n  - link.yaml\n")
+	// Symlinks out of the directory, to a file that exists and to one that
+	// doesn't. Creating them needs privileges on some Windows setups.
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "real.yaml"), []byte("overlay: 1.0.0\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{
+		"link.yaml":     filepath.Join(outside, "real.yaml"),
+		"dangling.yaml": filepath.Join(outside, "missing.yaml"),
+	} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Logf("skipping %s: %v", name, err)
+			continue
+		}
+		v = loadTestConfig(t, dir, "overlays:\n  - "+name+"\n")
 		if _, err := resolveOverlays(v, nil, false); err == nil {
-			t.Error("a symlink pointing outside the config directory was accepted")
+			t.Errorf("%s: a symlink pointing outside the config directory was accepted", name)
 		}
 	}
 
