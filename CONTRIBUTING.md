@@ -22,9 +22,12 @@ make test
 
 | Path | What's there |
 |---|---|
-| `main.go`, `cmd/` | Cobra commands: `generate`, `init`, config loading, exit codes, the Swagger preview server and the Postman import hint |
-| `pkg/analyzer/` | Everything that reads the target project: framework detection, the project-wide index, route flow, handler, request, response and auth inference, and the `go vet` pre-flight check |
-| `pkg/generator/` | Turns an `APISpec` into OpenAPI (YAML, JSON, Swagger UI) or a Postman collection, plus `--check` diffing |
+| `main.go`, `cmd/` | Cobra commands: `generate` (including `./...` across modules), `diff`, `init`; config loading, overlay path resolution, the coverage report, exit codes, the `git archive` snapshot used by `diff --base`, the Swagger preview server and the Postman import hint |
+| `pkg/analyzer/` | Everything that reads the target project: framework detection, the project-wide index, route flow, handler, request, response and auth inference, declared security schemes and `error_response`, generics, types from other modules (`go list`, offline), and the `go vet` pre-flight check |
+| `pkg/generator/` | Turns an `APISpec` into OpenAPI (YAML, JSON, Swagger UI) or a Postman collection, applies overlays and the 3.1 upgrade (`document.go`), plus `--check` diffing |
+| `pkg/overlay/` | OpenAPI Overlay 1.0 parsing and its JSONPath subset |
+| `pkg/oas/` | OpenAPI 3.0 ⇄ 3.1 schema conversion |
+| `pkg/diff/` | `specyl diff`: compares two OpenAPI documents and classifies each change |
 | `pkg/models/` | The `APISpec` types shared by the analyzer and generators |
 | `pkg/config/` | Config validation, including the output-path guard |
 | `internal/projectfs/` | Reads and writes confined to a directory through `os.Root` |
