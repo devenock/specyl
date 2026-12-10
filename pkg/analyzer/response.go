@@ -329,7 +329,7 @@ func (a *Analyzer) collectResponses(rc *responseCtx, responses map[int]models.Re
 			return false
 		}
 		call, ok := n.(*ast.CallExpr)
-		if !ok || !passesWriterOrCtx(call, rc.hp) {
+		if !ok || (!passesWriterOrCtx(call, rc.hp) && !receiverWrapsCtx(call, rc.hp, rc.hf.scope)) {
 			return true
 		}
 		targets := rc.hf.scope.resolveCallee(call.Fun)
@@ -351,6 +351,37 @@ func (a *Analyzer) collectResponses(rc *responseCtx, responses map[int]models.Re
 		}, responses, depth+1)
 		return true
 	})
+}
+
+// receiverWrapsCtx matches a method call on a struct built around the
+// handler's context: appG := app.Gin{C: c}; appG.Response(...).
+func receiverWrapsCtx(call *ast.CallExpr, hp handlerParams, scope *funcScope) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || hp.ctx == "" {
+		return false
+	}
+	recv := sel.X
+	if id, ok := recv.(*ast.Ident); ok && scope != nil {
+		if v, ok := scope.values[id.Name]; ok {
+			recv = v
+		}
+	}
+	if u, ok := recv.(*ast.UnaryExpr); ok {
+		recv = u.X
+	}
+	lit, ok := recv.(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	for _, elt := range lit.Elts {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			elt = kv.Value
+		}
+		if isIdentNamed(elt, hp.ctx) {
+			return true
+		}
+	}
+	return false
 }
 
 func passesWriterOrCtx(call *ast.CallExpr, hp handlerParams) bool {
@@ -397,8 +428,15 @@ func (a *Analyzer) frameworkResponse(rc *responseCtx, call *ast.CallExpr, respon
 	if q, ok := sel.X.(*ast.Ident); ok && len(args) >= 1 {
 		ipath := rc.hf.file.imports[q.Name]
 		if method == "NewHTTPError" && strings.HasPrefix(ipath, "github.com/labstack/echo") {
+			// Echo's default error handler writes {"message": <msg>}.
+			msg := models.Schema{}
+			if len(args) >= 2 {
+				if _, ok := rc.hf.scope.p.stringValue(rc.hf.file, rc.arg(args[1]).expr, 0); ok {
+					msg = models.Schema{Type: "string"}
+				}
+			}
 			withStatus(0, func(s int) models.Response {
-				return jsonResponse(s, models.Schema{Type: "object", Properties: map[string]models.Schema{"message": {}}})
+				return jsonResponse(s, models.Schema{Type: "object", Properties: map[string]models.Schema{"message": msg}})
 			})
 			return
 		}
@@ -609,8 +647,12 @@ func (a *Analyzer) netHTTPResponses(rc *responseCtx, responses map[int]models.Re
 				written(mediaBinary)
 			case (pkg == "fmt" && strings.HasPrefix(name, "Fprint") || pkg == "io" && name == "WriteString") && writerArg(0):
 				written(mediaText)
-			case isRender && (name == "JSON" || name == "DefaultResponder") && len(call.Args) == 3:
-				put(status, jsonResponse(status, a.bodySchema(rc.arg(call.Args[2]))))
+			case isRender && (name == "JSON" || name == "Respond" || name == "DefaultResponder") && len(call.Args) == 3:
+				if isNoBody(rc.hf.file, call.Args[2]) {
+					put(status, statusOnly(status))
+				} else {
+					put(status, jsonResponse(status, a.bodySchema(rc.arg(call.Args[2]))))
+				}
 			case isRender && name == "XML" && len(call.Args) == 3:
 				put(status, mediaResponse(status, mediaXML, a.bodySchema(rc.arg(call.Args[2]))))
 			case isRender && name == "PlainText" && len(call.Args) == 3:
@@ -658,9 +700,18 @@ func encoderPkg(call *ast.CallExpr) string {
 	return ""
 }
 
+// isIdentNamed matches an identifier, or a recv.Field selector when name is
+// dotted (a context held in a struct field; see receiverContext).
 func isIdentNamed(e ast.Expr, name string) bool {
+	if name == "" {
+		return false
+	}
+	if recv, field, ok := strings.Cut(name, "."); ok {
+		sel, ok := e.(*ast.SelectorExpr)
+		return ok && sel.Sel.Name == field && isIdentNamed(sel.X, recv)
+	}
 	id, ok := e.(*ast.Ident)
-	return ok && name != "" && id.Name == name
+	return ok && id.Name == name
 }
 
 // isEncoderFor matches json.NewEncoder(w).Encode(v).
@@ -842,4 +893,14 @@ func (a *Analyzer) mapLiteralSchema(scope *funcScope, lit *ast.CompositeLit, dep
 		props[key] = a.exprSchema(scope, kv.Value, depth+1)
 	}
 	return models.Schema{Type: "object", Properties: props}
+}
+
+// isNoBody matches http.NoBody, which handlers pass to say "no response body".
+func isNoBody(f *goFile, e ast.Expr) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "NoBody" {
+		return false
+	}
+	q, ok := sel.X.(*ast.Ident)
+	return ok && f.imports[q.Name] == "net/http"
 }

@@ -612,7 +612,7 @@ paths:
   /api/v1/authors/{id}/posts:
     get:
       description: Returns all published posts written by a specific author.
-      operationId: getApiV1AuthorsIdPosts
+      operationId: getAuthorPosts
       parameters:
         - in: path
           name: id
@@ -695,7 +695,7 @@ paths:
   /api/v1/me/posts:
     get:
       description: Returns all published posts written by a specific author.
-      operationId: getAuthorPosts
+      operationId: getApiV1MePosts
       parameters:
         - in: query
           name: page

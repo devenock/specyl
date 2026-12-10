@@ -119,12 +119,13 @@ func GetUserPreferences(cfg *config.Config) error {
 	if cfg.DocType == "swagger" {
 		annotationsPrompt := promptui.Select{
 			Label: "Write swag annotations to handler files? (adds // @Summary etc. above each handler)",
-			Items: []string{"Yes — write annotations", "No — docs only"},
+			Items: []string{"No — docs only", "Yes — write annotations"},
 		}
 		_, annotationsChoice, err := annotationsPrompt.Run()
-		if err == nil {
-			cfg.WriteAnnotations = annotationsChoice == "Yes — write annotations"
+		if err != nil {
+			return err
 		}
+		cfg.WriteAnnotations = annotationsChoice == "Yes — write annotations"
 	}
 
 	fmt.Println("\nConfiguration complete!")

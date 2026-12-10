@@ -180,9 +180,111 @@ func TestShouldExclude(t *testing.T) {
 	}
 }
 
+func TestShouldExclude_PathEntriesMatchFromProjectRoot(t *testing.T) {
+	cfg := &Config{Exclude: []string{"./internal/legacy/", `tools\gen`, "vendor"}}
+	cases := map[string]bool{
+		"internal/legacy":                      true,
+		filepath.Join("tools", "gen"):          true,
+		"internal/legacy/sub":                  false, // its parent is skipped, so the walk never gets here
+		"legacy":                               false,
+		"pkg/internal/legacy":                  false,
+		filepath.Join("third_party", "vendor"): true,
+	}
+	for rel, want := range cases {
+		if got := cfg.ShouldExclude(rel); got != want {
+			t.Errorf("ShouldExclude(%q) = %v, want %v", rel, got, want)
+		}
+	}
+}
+
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+func TestDetectProjectName_SkipsMajorVersionSuffix(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "go.mod"), "module github.com/acme/billing-api/v2\n\ngo 1.24\n")
+	if got := DetectProjectName(dir); got != "Billing Api" {
+		t.Errorf("DetectProjectName = %q, want %q", got, "Billing Api")
+	}
+}
+
+func TestValidate_RejectsUnknownFramework(t *testing.T) {
+	cfg := &Config{ProjectPath: t.TempDir(), DocType: "swagger", Framework: "express"}
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("expected an error for an unsupported framework, got nil")
+	}
+}
+
+func TestValidate_SchemaNames(t *testing.T) {
+	cases := map[string][]SchemaName{
+		"missing package": {{Type: "Response", Name: "R"}},
+		"bad name":        {{Type: "example.com/x.Response", Name: "has space"}},
+		"duplicate name":  {{Type: "example.com/x.A", Name: "Same"}, {Type: "example.com/y.B", Name: "Same"}},
+		"duplicate type":  {{Type: "example.com/x.A", Name: "A1"}, {Type: "example.com/x.A", Name: "A2"}},
+	}
+	for name, pins := range cases {
+		cfg := &Config{ProjectPath: t.TempDir(), DocType: "swagger", SchemaNames: pins}
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("%s: accepted %v", name, pins)
+		}
+	}
+	ok := &Config{ProjectPath: t.TempDir(), DocType: "swagger", SchemaNames: []SchemaName{{Type: "example.com/api/users.Response", Name: "UserResponse"}}}
+	if err := ok.Validate(); err != nil {
+		t.Errorf("valid pin rejected: %v", err)
+	}
+}
+
+func TestValidate_ErrorResponse(t *testing.T) {
+	for _, bad := range []ErrorResponse{{Type: "Error"}, {Type: "example.com/x."}, {Type: "example.com/x.E", MediaType: "json"}} {
+		cfg := &Config{ProjectPath: t.TempDir(), DocType: "swagger", ErrorResponse: bad}
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+	ok := &Config{ProjectPath: t.TempDir(), DocType: "swagger", ErrorResponse: ErrorResponse{Type: "example.com/api/httperr.Error", MediaType: "application/problem+json"}}
+	if err := ok.Validate(); err != nil {
+		t.Errorf("valid error_response rejected: %v", err)
+	}
+}
+
+func TestValidate_SecuritySchemes(t *testing.T) {
+	flow := &OAuthFlow{TokenURL: "https://id.example.com/token", Scopes: []OAuthScope{{Name: "read"}}}
+	bad := map[string]SecuritySchemeConfig{
+		"no middleware":       {Name: "O", Type: "oauth2", Flows: OAuthFlows{ClientCredentials: flow}},
+		"unknown type":        {Name: "O", Type: "magic", Middleware: []string{"M"}},
+		"no flows":            {Name: "O", Type: "oauth2", Middleware: []string{"M"}},
+		"code flow no authz":  {Name: "O", Type: "oauth2", Middleware: []string{"M"}, Flows: OAuthFlows{AuthorizationCode: flow}},
+		"relative token url":  {Name: "O", Type: "oauth2", Middleware: []string{"M"}, Flows: OAuthFlows{ClientCredentials: &OAuthFlow{TokenURL: "/token"}}},
+		"undeclared scope":    {Name: "O", Type: "oauth2", Middleware: []string{"M"}, Scopes: []string{"write"}, Flows: OAuthFlows{ClientCredentials: flow}},
+		"oidc without url":    {Name: "O", Type: "openIdConnect", Middleware: []string{"M"}},
+		"apikey without name": {Name: "K", Type: "apiKey", In: "header", Middleware: []string{"M"}},
+		"bad name":            {Name: "has space", Type: "http", Scheme: "bearer", Middleware: []string{"M"}},
+		"scopes on http":      {Name: "B", Type: "http", Scheme: "bearer", Middleware: []string{"M"}, Scopes: []string{"x"}},
+	}
+	for name, sc := range bad {
+		cfg := &Config{ProjectPath: t.TempDir(), DocType: "swagger", SecuritySchemes: []SecuritySchemeConfig{sc}}
+		if err := cfg.Validate(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	dup := &Config{ProjectPath: t.TempDir(), DocType: "swagger", SecuritySchemes: []SecuritySchemeConfig{
+		{Name: "A", Type: "http", Scheme: "bearer", Middleware: []string{"Auth"}},
+		{Name: "B", Type: "http", Scheme: "basic", Middleware: []string{"auth"}},
+	}}
+	if err := dup.Validate(); err == nil {
+		t.Error("the same middleware mapped to two schemes was accepted")
+	}
+	ok := &Config{ProjectPath: t.TempDir(), DocType: "swagger", SecuritySchemes: []SecuritySchemeConfig{
+		{Name: "OAuth2", Type: "OAuth2", Middleware: []string{"RequireScope"}, Scopes: []string{"read"}, Flows: OAuthFlows{ClientCredentials: flow}},
+	}}
+	if err := ok.Validate(); err != nil {
+		t.Fatalf("valid scheme rejected: %v", err)
+	}
+	if ok.SecuritySchemes[0].Type != "oauth2" {
+		t.Errorf("type not normalized: %q", ok.SecuritySchemes[0].Type)
 	}
 }

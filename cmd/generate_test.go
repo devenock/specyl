@@ -288,3 +288,16 @@ func TestRunGenerate_CheckDetectsDrift(t *testing.T) {
 		t.Fatalf("--check after a manual edit: err = %v, want exit code %d", err, ExitCheckFailed)
 	}
 }
+
+// -y with no type anywhere (pre-commit hooks, the GitHub Action) writes OpenAPI.
+func TestRunGenerate_NoInteractiveWithoutTypeDefaultsToSwagger(t *testing.T) {
+	dir := ginFixtureProject(t)
+	outDir := t.TempDir()
+	rootCmd.SetArgs([]string{"generate", dir, "-y", "--type=", "-o", outDir, "--quiet", "--skip-build-check"})
+	if err := rootCmd.ExecuteContext(context.Background()); err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(outDir, "openapi.json")); err != nil {
+		t.Errorf("expected openapi.json: %v", err)
+	}
+}

@@ -20,16 +20,24 @@ import (
 
 // Analyzer scans one Go project and builds its APISpec.
 type Analyzer struct {
-	config    *config.Config
-	framework models.FrameWorkType
-	proj      *project
-	endpoints []models.Endpoint
-	gaps      []endpointGap
+	config *config.Config
+	fset   *token.FileSet
+
+	declaredUsed map[string]bool // security_schemes entries matched to middleware
+	framework    models.FrameWorkType
+	proj         *project
+	endpoints    []models.Endpoint
+	gaps         []endpointGap
 
 	models          map[string]models.Schema // components emitted in the spec
 	typeRegistry    map[string]models.Schema // every struct component built so far
 	compNames       map[*typeInfo]string
+	takenNames      map[string]bool   // component names in use
+	pinned          map[string]string // schema_names: type key -> component name
+	pinsUsed        map[string]bool
 	building        map[*typeInfo]bool
+	instBuilding    map[string]bool      // generic instantiations being built, by component name
+	typeEnv         []map[string]typeArg // type-parameter bindings of the instantiations being built
 	typePackageName map[string]string
 
 	parseDiagnostics  []ParseDiagnostic
@@ -39,6 +47,13 @@ type Analyzer struct {
 	bindHintMatches   []string
 	detectedPort      string
 	resolvedLocalPort string
+
+	// Failure responses written by auth middleware, keyed by Endpoint security key.
+	authFailures map[string]map[int]models.Response
+
+	// Before --tags filtering, so an empty result can be blamed on the filter.
+	unfilteredCount int
+	allTags         []string
 
 	root *os.Root
 }
@@ -88,7 +103,7 @@ func (a *Analyzer) walkGoFiles(fn func(fullPath, rel string) error) error {
 			if rel == "." {
 				return nil
 			}
-			if a.config.ShouldExclude(filepath.Base(fullPath)) {
+			if a.config.ShouldExclude(rel) {
 				return filepath.SkipDir
 			}
 			if info, err := a.root.Lstat(filepath.Join(rel, "go.mod")); err == nil && info.Mode().IsRegular() {
@@ -144,10 +159,26 @@ func NewAnalyzer(cfg *config.Config) *Analyzer {
 		framework:    models.FrameWorkUnknown,
 		models:       make(map[string]models.Schema),
 		typeRegistry: make(map[string]models.Schema),
+		instBuilding: make(map[string]bool),
 		building:     make(map[*typeInfo]bool),
 	}
 }
 
+// UnfilteredEndpointCount is the number of endpoints found before --tags filtering.
+func (a *Analyzer) UnfilteredEndpointCount() int { return a.unfilteredCount }
+
+// Tags lists every tag found in the project, before --tags filtering.
+func (a *Analyzer) Tags() []string { return a.allTags }
+
+// GoFileCount is the number of Go files read, excluding nested modules.
+func (a *Analyzer) GoFileCount() int {
+	if a.proj == nil {
+		return 0
+	}
+	return len(a.proj.files)
+}
+
+// Framework is the router the analyzer used, or "unknown".
 func (a *Analyzer) Framework() string {
 	return string(a.framework)
 }
@@ -178,11 +209,9 @@ func (a *Analyzer) Analyze() (*models.APISpec, error) {
 	} else {
 		a.framework = models.FrameWorkType(a.config.Framework)
 	}
-	if a.config.Verbose {
-		fmt.Printf("   Detected framework: %s\n", a.framework)
-	}
 
 	a.assignComponentNames()
+	a.registerDeclaredSchemes()
 	for _, f := range a.proj.files {
 		ast.Inspect(f.ast, func(n ast.Node) bool {
 			a.detectListenPort(f, n)
@@ -199,9 +228,9 @@ func (a *Analyzer) Analyze() (*models.APISpec, error) {
 		}
 		seen[key] = true
 		ep, gap := a.buildEndpoint(rt)
-		if len(ep.Responses) == 0 {
+		if !hasSuccessResponse(ep.Responses) {
 			ep.Responses[200] = models.Response{
-				Description: "Response shape could not be inferred",
+				Description: models.UninferredResponseDescription,
 				Content:     map[string]models.Content{"application/json": {Schema: models.Schema{}}},
 			}
 		}
@@ -211,9 +240,14 @@ func (a *Analyzer) Analyze() (*models.APISpec, error) {
 		}
 	}
 
+	a.unfilteredCount = len(a.endpoints)
+	a.allTags = endpointTags(a.endpoints)
 	a.endpoints = a.filterEndpointsByTags(a.endpoints)
 	a.gaps = a.filterGaps(a.endpoints)
 	assignOperationIDs(a.endpoints)
+	if err := a.applyErrorResponse(); err != nil {
+		return nil, err
+	}
 	a.addModelsReferencedByEndpoints()
 
 	spec := &models.APISpec{
@@ -252,9 +286,6 @@ func (a *Analyzer) Analyze() (*models.APISpec, error) {
 			}
 		}
 		if a.config.Verbose {
-			if len(a.skippedModules) > 0 {
-				fmt.Fprintf(os.Stderr, "   Skipped nested Go modules (scan them separately): %s\n", strings.Join(a.skippedModules, ", "))
-			}
 			if len(a.authMatches) > 0 {
 				fmt.Fprintf(os.Stderr, "   Matched as auth middleware: %s\n", strings.Join(a.authMatches, ", "))
 			}
@@ -273,7 +304,10 @@ func (a *Analyzer) loadProject() error {
 		module = modulePath(data)
 	}
 	a.proj = newProject(module)
+	a.proj.ext = newExtPackages(a.config.ProjectPath)
+	a.proj.ext.onTypes = a.nameExternalTypes
 	fset := token.NewFileSet()
+	a.fset = fset
 	err := a.walkGoFiles(func(fullPath, rel string) error {
 		data, err := a.rootReadFile(rel)
 		if err != nil {
@@ -356,6 +390,30 @@ func (a *Analyzer) filterEndpointsByTags(endpoints []models.Endpoint) []models.E
 		out = append(out, ep)
 	}
 	return out
+}
+
+func hasSuccessResponse(responses map[int]models.Response) bool {
+	for code := range responses {
+		if code >= 200 && code < 400 {
+			return true
+		}
+	}
+	return false
+}
+
+func endpointTags(endpoints []models.Endpoint) []string {
+	seen := map[string]bool{}
+	var tags []string
+	for _, ep := range endpoints {
+		for _, t := range ep.Tags {
+			if !seen[t] {
+				seen[t] = true
+				tags = append(tags, t)
+			}
+		}
+	}
+	sort.Strings(tags)
+	return tags
 }
 
 func detectServerURL(projectPath string) string {
@@ -470,6 +528,44 @@ func DetectFramework(projectPath string) string {
 }
 
 // importedFrameworks lists the frameworks the project's source files actually import.
+// unsupportedRouters are routers people commonly use that Specyl has no
+// dedicated support for, keyed by import-path prefix.
+var unsupportedRouters = map[string]string{
+	"github.com/julienschmidt/httprouter": "httprouter",
+	"github.com/go-ozzo/ozzo-routing":     "ozzo-routing",
+	"github.com/kataras/iris":             "Iris",
+	"github.com/beego/beego":              "Beego",
+	"github.com/astaxie/beego":            "Beego",
+	"github.com/emicklei/go-restful":      "go-restful",
+	"github.com/cloudwego/hertz":          "Hertz",
+	"github.com/gogf/gf":                  "GoFrame",
+	"github.com/uptrace/bunrouter":        "bunrouter",
+	"github.com/fasthttp/router":          "fasthttp/router",
+	"github.com/go-martini/martini":       "Martini",
+	"github.com/dimfeld/httptreemux":      "httptreemux",
+	"github.com/gorilla/pat":              "gorilla/pat",
+	"github.com/bmizerany/pat":            "pat",
+}
+
+// UnsupportedRouter names a router the project imports that Specyl has no
+// dedicated support for, or returns "" when there is none.
+func (a *Analyzer) UnsupportedRouter() string {
+	if a.proj == nil {
+		return ""
+	}
+	for _, f := range a.proj.files {
+		for _, imp := range f.ast.Imports {
+			ipath := strings.Trim(imp.Path.Value, `"`)
+			for prefix, name := range unsupportedRouters {
+				if ipath == prefix || strings.HasPrefix(ipath, prefix+"/") {
+					return name
+				}
+			}
+		}
+	}
+	return ""
+}
+
 func (a *Analyzer) importedFrameworks() []string {
 	found := make(map[string]bool)
 	for _, f := range a.proj.files {

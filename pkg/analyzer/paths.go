@@ -22,7 +22,7 @@ func tagFromPath(path string) string {
 }
 
 // normalizeRoutePath converts any supported framework's path syntax to OpenAPI's:
-// :id, :id? and *name become {id}/{name}; {id:[0-9]+} becomes {id}. Routes ending in an
+// :id, :id? and *name become {id}/{name}; {id:[0-9]+} and <id:\d+> become {id}. Routes ending in an
 // anonymous catch-all ("*") can't be expressed in OpenAPI and are reported as not ok.
 func normalizeRoutePath(path string) (string, bool) {
 	segs := strings.Split(path, "/")
@@ -40,6 +40,9 @@ func normalizeRoutePath(path string) (string, bool) {
 				name = name[:j]
 			}
 			segs[i] = "{" + strings.TrimSuffix(name, "...") + "}"
+		case strings.HasPrefix(seg, "<") && strings.HasSuffix(seg, ">") && len(seg) > 2:
+			name, _, _ := strings.Cut(seg[1:len(seg)-1], ":")
+			segs[i] = "{" + name + "}"
 		}
 	}
 	return strings.Join(segs, "/"), true

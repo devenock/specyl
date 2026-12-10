@@ -368,6 +368,11 @@ func TestSecurityDefinitions(t *testing.T) {
 		"TokenAuth":  {Type: "apiKey", In: "header", Name: "Authorization", ValuePrefix: "Token"},
 		"KeyAuth":    {Type: "apiKey", In: "query", Name: "api_key"},
 		"CookieAuth": {Type: "apiKey", In: "cookie", Name: "sid"},
+		"OAuth2": {Type: "oauth2", Flows: &models.OAuthFlows{
+			ClientCredentials: &models.OAuthFlow{TokenURL: "https://id.example.com/token", Scopes: map[string]string{"orders:read": "Read orders"}},
+			Implicit:          &models.OAuthFlow{AuthorizationURL: "https://id.example.com/a", Scopes: map[string]string{}},
+		}},
+		"OIDC": {Type: "openIdConnect", OpenIDConnectURL: "https://id.example.com/.well-known/openid-configuration"},
 	}), "\n")
 	for _, want := range []string{
 		"// @securityDefinitions.basic BasicAuth",
@@ -375,9 +380,24 @@ func TestSecurityDefinitions(t *testing.T) {
 		"// @securityDefinitions.apikey TokenAuth\n// @in header\n// @name Authorization\n// @description Type \"Token\"",
 		"// @securityDefinitions.apikey KeyAuth\n// @in query\n// @name api_key",
 		"Swagger 2.0 has no cookie auth",
+		"// @securityDefinitions.oauth2.application OAuth2\n// @tokenUrl https://id.example.com/token\n// @scope.orders:read Read orders",
+		"OIDC: OpenID Connect",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
+	}
+}
+
+func TestSkippedRoutes_ListsInlineHandlersSorted(t *testing.T) {
+	endpoints := []models.Endpoint{
+		{Method: "POST", Path: "/b"},
+		{Method: "GET", Path: "/named", SourceFile: "h.go", HandlerName: "List"},
+		{Method: "GET", Path: "/a"},
+	}
+	got := SkippedRoutes(endpoints)
+	want := []string{"GET /a", "POST /b"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("SkippedRoutes = %v, want %v", got, want)
 	}
 }

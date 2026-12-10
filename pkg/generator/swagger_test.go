@@ -47,7 +47,11 @@ func TestSwaggerGenerate_WritesExpectedFiles(t *testing.T) {
 
 func TestGenerateSwaggerUI_EscapesTitleAgainstXSS(t *testing.T) {
 	cfg := &config.Config{Title: `</title><script>alert(1)</script>`}
-	html := NewSwaggerGenerator(cfg).swaggerUIPage()
+	page, err := NewSwaggerGenerator(cfg).swaggerUIPage(map[string]interface{}{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(page)
 	if strings.Contains(html, "<script>alert(1)</script>") {
 		t.Fatal("title was embedded unescaped: a crafted title can inject a script into the generated Swagger UI page")
 	}
@@ -139,5 +143,36 @@ func TestSchemaToMap_UntypedAndConstraints(t *testing.T) {
 	}
 	if m := schemaToMap(models.Schema{Type: "array"}); m["items"] == nil {
 		t.Errorf("array without items = %v, want items: {}", m)
+	}
+}
+
+// The page must work when opened from disk, where browsers block fetch(),
+// and must not contact validator.swagger.io.
+func TestSwaggerUIPage_EmbedsSpecAndDisablesValidator(t *testing.T) {
+	page, err := NewSwaggerGenerator(&config.Config{}).swaggerUIPage(map[string]interface{}{"openapi": "3.0.3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(page)
+	if !strings.Contains(html, `spec: {"openapi":"3.0.3"}`) {
+		t.Errorf("spec is not embedded in the page:\n%s", html)
+	}
+	if strings.Contains(html, "url:") {
+		t.Error("page still fetches the spec by URL, which fails from file://")
+	}
+	if !strings.Contains(html, "validatorUrl: null") {
+		t.Error("validatorUrl must be null so the spec URL isn't sent to validator.swagger.io")
+	}
+}
+
+// A description containing </script> must not end the inline script early.
+func TestSwaggerUIPage_SpecCannotCloseScript(t *testing.T) {
+	spec := map[string]interface{}{"info": map[string]interface{}{"description": "</script><script>alert(1)</script>"}}
+	page, err := NewSwaggerGenerator(&config.Config{}).swaggerUIPage(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(page), "</script><script>alert(1)") {
+		t.Fatal("spec text closed the script element")
 	}
 }

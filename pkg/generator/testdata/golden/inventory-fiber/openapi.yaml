@@ -85,6 +85,12 @@ paths:
             Content-Disposition:
               schema:
                 type: string
+        "401":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Unauthorized
       security:
         - ApiKeyAuth: []
       summary: Export items
@@ -196,6 +202,12 @@ paths:
                     type: string
                 type: object
           description: Bad Request
+        "401":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Unauthorized
       security:
         - BearerAuth: []
       summary: Create item
@@ -226,6 +238,12 @@ paths:
                     type: string
                 type: object
           description: Bad Request
+        "401":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Unauthorized
         "404":
           content:
             text/plain:
@@ -323,6 +341,12 @@ paths:
                     type: string
                 type: object
           description: Bad Request
+        "401":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Unauthorized
         "404":
           content:
             application/json:
@@ -379,6 +403,12 @@ paths:
                     type: string
                 type: object
           description: Bad Request
+        "401":
+          content:
+            text/plain:
+              schema:
+                type: string
+          description: Unauthorized
         "404":
           content:
             application/json:

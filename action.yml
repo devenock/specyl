@@ -1,0 +1,153 @@
+name: Specyl
+description: Generate and check OpenAPI docs from Go source, and comment breaking API changes on pull requests.
+author: devenock
+branding:
+  icon: book-open
+  color: blue
+
+inputs:
+  command:
+    description: >-
+      What to run. "check" fails if the committed docs are stale or incomplete.
+      "diff" reports API changes against the pull request's base branch (or `base`).
+      "generate" writes the docs.
+    default: check
+  args:
+    description: >-
+      Extra arguments for specyl, e.g. "--type swagger" or "--fail-on warning".
+      check runs `specyl generate -y --check --strict <args>`, diff runs
+      `specyl diff --base <base> <args>`, generate runs `specyl generate -y <args>`.
+    default: ""
+  working-directory:
+    description: The Go project to document (the directory with go.mod).
+    default: "."
+  base:
+    description: Git ref to diff against. Defaults to the pull request's base branch.
+    default: ""
+  comment:
+    description: For diff on a pull request, post the report as a single comment that later runs update.
+    default: "true"
+  version:
+    description: Specyl release to install, e.g. v0.3.0. Defaults to the release matching this action's ref, or the latest one.
+    default: ""
+  github-token:
+    description: Token used to post the pull request comment.
+    default: ${{ github.token }}
+
+outputs:
+  breaking:
+    description: Number of breaking changes (diff only).
+    value: ${{ steps.run.outputs.breaking }}
+  report:
+    description: Path to the Markdown report (diff only).
+    value: ${{ steps.run.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install specyl
+      shell: bash
+      env:
+        SPECYL_VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        set -euo pipefail
+        version="$SPECYL_VERSION"
+        if [ -z "$version" ]; then
+          if [[ "${ACTION_REF:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then version="$ACTION_REF"; else version=latest; fi
+        fi
+        case "$RUNNER_OS" in
+          Linux) os=linux ;;
+          macOS) os=darwin ;;
+          Windows) os=windows ;;
+          *) echo "::error::unsupported runner OS $RUNNER_OS"; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) arch=amd64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "::error::unsupported runner architecture $RUNNER_ARCH"; exit 1 ;;
+        esac
+        ext=tar.gz; [ "$os" = windows ] && ext=zip
+        asset="specyl_${os}_${arch}.${ext}"
+        if [ "$version" = latest ]; then
+          base="https://github.com/devenock/specyl/releases/latest/download"
+        else
+          base="https://github.com/devenock/specyl/releases/download/${version}"
+        fi
+        dir="$RUNNER_TEMP/specyl-bin"
+        mkdir -p "$dir"
+        curl -fsSL --retry 3 -o "$dir/$asset" "$base/$asset"
+        curl -fsSL --retry 3 -o "$dir/checksums.txt" "$base/checksums.txt"
+        expected=$(awk -v f="$asset" '$2 == f {print $1}' "$dir/checksums.txt")
+        if command -v sha256sum >/dev/null; then actual=$(sha256sum "$dir/$asset" | awk '{print $1}'); else actual=$(shasum -a 256 "$dir/$asset" | awk '{print $1}'); fi
+        if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+          echo "::error::checksum mismatch for $asset"; exit 1
+        fi
+        if [ "$ext" = zip ]; then unzip -q -o "$dir/$asset" -d "$dir"; else tar -xzf "$dir/$asset" -C "$dir"; fi
+        echo "$dir" >> "$GITHUB_PATH"
+        "$dir/specyl" --version
+
+    - name: Run specyl
+      id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        SPECYL_COMMAND: ${{ inputs.command }}
+        SPECYL_ARGS: ${{ inputs.args }}
+        SPECYL_BASE: ${{ inputs.base }}
+        PR_BASE: ${{ github.base_ref }}
+      run: |
+        set -uo pipefail
+        set -f
+        read -r -a extra <<< "$SPECYL_ARGS"
+        set +f
+        case "$SPECYL_COMMAND" in
+          check)
+            specyl generate -y --check --strict "${extra[@]}"
+            ;;
+          generate)
+            specyl generate -y "${extra[@]}"
+            ;;
+          diff)
+            base="$SPECYL_BASE"
+            if [ -z "$base" ]; then
+              if [ -z "${PR_BASE:-}" ]; then echo "::error::diff needs a pull request or the base input"; exit 1; fi
+              base="origin/$PR_BASE"
+            fi
+            # Make sure the base ref exists locally (actions/checkout fetches one commit by default).
+            if ! git rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+              git fetch --no-tags --depth=1 origin "${base#origin/}:refs/remotes/origin/${base#origin/}" || true
+            fi
+            report="$RUNNER_TEMP/specyl-api-diff.md"
+            specyl diff --base "$base" --format markdown "${extra[@]}" > "$report"
+            status=$?
+            breaking=$(sed -n 's/^\*\*\([0-9]*\) breaking\*\*.*/\1/p' "$report" | head -n1)
+            echo "breaking=${breaking:-0}" >> "$GITHUB_OUTPUT"
+            echo "report=$report" >> "$GITHUB_OUTPUT"
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+            cat "$report"
+            exit $status
+            ;;
+          *)
+            echo "::error::unknown command '$SPECYL_COMMAND' (use check, diff or generate)"; exit 1
+            ;;
+        esac
+
+    - name: Comment on the pull request
+      if: always() && inputs.command == 'diff' && inputs.comment == 'true' && github.event.pull_request.number && steps.run.outputs.report != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPORT: ${{ steps.run.outputs.report }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+      run: |
+        set -uo pipefail
+        marker='<!-- specyl-api-diff -->'
+        body="$marker"$'\n'"$(cat "$REPORT")"
+        existing=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" --jq ".[] | select(.body | startswith(\"$marker\")) | .id" 2>/dev/null | head -n1)
+        if [ -n "$existing" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$existing" -f body="$body" >/dev/null || echo "::warning::could not update the API diff comment (does the token have pull-requests: write?)"
+        else
+          gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -f body="$body" >/dev/null || echo "::warning::could not post the API diff comment (pull requests from forks get a read-only token; the report is in the job summary)"
+        fi

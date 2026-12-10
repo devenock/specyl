@@ -1,0 +1,23 @@
+# pre-commit (https://pre-commit.com) hooks for Specyl.
+#
+#   repos:
+#     - repo: https://github.com/devenock/specyl
+#       rev: vX.Y.Z
+#       hooks:
+#         - id: specyl-check
+#
+# pre-commit builds Specyl from source with your local Go toolchain.
+- id: specyl-check
+  name: specyl (API docs up to date)
+  description: Fails when the committed OpenAPI/Postman files no longer match the code. Run `specyl generate -y` to refresh them.
+  entry: specyl generate -y --check
+  language: golang
+  files: '(\.go|go\.mod|\.specyl\.ya?ml)$'
+  pass_filenames: false
+- id: specyl-generate
+  name: specyl (regenerate API docs)
+  description: Regenerates the API docs; the commit stops if any file changed so you can stage them.
+  entry: specyl generate -y -q
+  language: golang
+  files: '(\.go|go\.mod|\.specyl\.ya?ml)$'
+  pass_filenames: false

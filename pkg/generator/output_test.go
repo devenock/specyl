@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -68,7 +69,7 @@ func TestDiff(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	if err := writeFiles(dir, files); err != nil {
+	if err := writeFiles(dir, files, false); err != nil {
 		t.Fatal(err)
 	}
 	if stale, err := Diff(dir, files); err != nil || len(stale) != 0 {
@@ -79,5 +80,40 @@ func TestDiff(t *testing.T) {
 	}
 	if stale, _ := Diff(dir, files); len(stale) != 1 || stale[0] != "b.json" {
 		t.Fatalf("edited output: stale=%v, want [b.json]", stale)
+	}
+}
+
+func TestWriteFiles_RefusesForeignFiles(t *testing.T) {
+	cases := map[string]struct {
+		existing map[string]string
+		foreign  bool
+	}{
+		"project site index.html":         {map[string]string{"index.html": "<h1>Our site</h1>"}, true},
+		"hand-written openapi.yaml":       {map[string]string{"openapi.yaml": "openapi: 3.1.0\n"}, true},
+		"exported Postman collection":     {map[string]string{"collection.json": `{"info":{"_postman_id":"x"}}`}, true},
+		"older Specyl Swagger UI page":    {map[string]string{"index.html": "<script>SwaggerUIBundle({})</script>"}, false},
+		"older Specyl spec next to UI":    {map[string]string{"openapi.yaml": "old\n", "swagger-ui-bundle.js": "x"}, false},
+		"older Specyl Postman collection": {map[string]string{"collection.json": `{"info":{"name":"x"}}`}, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for f, content := range tc.existing {
+				if err := os.WriteFile(filepath.Join(dir, f), []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			files := map[string][]byte{"index.html": []byte("new"), "openapi.yaml": []byte("new"), "collection.json": []byte("new")}
+			err := writeFiles(dir, files, false)
+			var foreignErr *ForeignFilesError
+			if got := errors.As(err, &foreignErr); got != tc.foreign {
+				t.Fatalf("foreign = %v, want %v (err: %v)", got, tc.foreign, err)
+			}
+			if tc.foreign {
+				if err := writeFiles(dir, files, true); err != nil {
+					t.Fatalf("force should overwrite: %v", err)
+				}
+			}
+		})
 	}
 }

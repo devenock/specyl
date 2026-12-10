@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -289,5 +290,94 @@ func TestSwaggerGenerate_MediaHeadersAndSchemesAreValidOpenAPI(t *testing.T) {
 	}
 	if got := schemes["BasicAuth"].(map[string]interface{}); got["scheme"] != "basic" {
 		t.Errorf("BasicAuth = %v", got)
+	}
+}
+
+func TestSwaggerGenerate_DeclaredOAuth2AndOIDCAreValid(t *testing.T) {
+	spec := &models.APISpec{
+		Title: "Shop", Version: "1",
+		Endpoints: []models.Endpoint{
+			{Method: "POST", Path: "/orders", Security: []map[string][]string{{"OAuth2": {"orders:write"}}}, Responses: map[int]models.Response{201: {Description: "Created"}}},
+			{Method: "GET", Path: "/me", Security: []map[string][]string{{"OIDC": {}}}, Responses: map[int]models.Response{200: {Description: "OK"}}},
+		},
+		SecuritySchemes: map[string]models.SecurityScheme{
+			"OAuth2": {Type: "oauth2", Flows: &models.OAuthFlows{
+				AuthorizationCode: &models.OAuthFlow{AuthorizationURL: "https://id.example.com/authorize", TokenURL: "https://id.example.com/token", Scopes: map[string]string{"orders:write": "Create orders"}},
+				ClientCredentials: &models.OAuthFlow{TokenURL: "https://id.example.com/token", Scopes: map[string]string{}},
+			}},
+			"OIDC": {Type: "openIdConnect", OpenIDConnectURL: "https://id.example.com/.well-known/openid-configuration"},
+		},
+	}
+	dir := t.TempDir()
+	cfg := &config.Config{Output: dir, Title: "Shop", Version: "1", Quiet: true}
+	if err := NewSwaggerGenerator(cfg).Generate(spec); err != nil {
+		t.Fatal(err)
+	}
+	validateOpenAPI(t, filepath.Join(dir, "openapi.json"))
+	validateOpenAPI(t, filepath.Join(dir, "openapi.yaml"))
+}
+
+func TestSwaggerRender_OAuthRedirectPageOnlyForBrowserFlows(t *testing.T) {
+	render := func(flows *models.OAuthFlows) map[string][]byte {
+		spec := &models.APISpec{Title: "T", Version: "1",
+			Endpoints:       []models.Endpoint{{Method: "GET", Path: "/a", Security: []map[string][]string{{"OAuth2": {}}}, Responses: map[int]models.Response{200: {Description: "OK"}}}},
+			SecuritySchemes: map[string]models.SecurityScheme{"OAuth2": {Type: "oauth2", Flows: flows}},
+		}
+		files, err := NewSwaggerGenerator(&config.Config{Title: "T", Version: "1", Quiet: true}).Render(spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	machine := render(&models.OAuthFlows{ClientCredentials: &models.OAuthFlow{TokenURL: "https://id.example.com/token", Scopes: map[string]string{}}})
+	if _, ok := machine["oauth2-redirect.html"]; ok {
+		t.Error("client credentials needs no redirect page")
+	}
+	browser := render(&models.OAuthFlows{AuthorizationCode: &models.OAuthFlow{AuthorizationURL: "https://id.example.com/a", TokenURL: "https://id.example.com/token", Scopes: map[string]string{}}})
+	for _, name := range []string{"oauth2-redirect.html", "oauth2-redirect.js"} {
+		if len(browser[name]) == 0 {
+			t.Errorf("%s missing for the authorization code flow", name)
+		}
+	}
+}
+
+func TestSwaggerGenerate_RemovesRedirectPageWhenFlowIsGone(t *testing.T) {
+	dir := t.TempDir()
+	cfg := &config.Config{Output: dir, Title: "T", Version: "1", Quiet: true}
+	spec := func(flows *models.OAuthFlows) *models.APISpec {
+		return &models.APISpec{Title: "T", Version: "1",
+			Endpoints:       []models.Endpoint{{Method: "GET", Path: "/a", Security: []map[string][]string{{"OAuth2": {}}}, Responses: map[int]models.Response{200: {Description: "OK"}}}},
+			SecuritySchemes: map[string]models.SecurityScheme{"OAuth2": {Type: "oauth2", Flows: flows}},
+		}
+	}
+	code := &models.OAuthFlows{AuthorizationCode: &models.OAuthFlow{AuthorizationURL: "https://id.example.com/a", TokenURL: "https://id.example.com/t", Scopes: map[string]string{}}}
+	machine := &models.OAuthFlows{ClientCredentials: &models.OAuthFlow{TokenURL: "https://id.example.com/t", Scopes: map[string]string{}}}
+	gen := NewSwaggerGenerator(cfg)
+	if err := gen.Generate(spec(code)); err != nil {
+		t.Fatal(err)
+	}
+	files, err := gen.Render(spec(machine))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stale, _ := Diff(dir, files); !slices.Contains(stale, "oauth2-redirect.html") {
+		t.Errorf("--check doesn't report the leftover redirect page: %v", stale)
+	}
+	if err := gen.Generate(spec(machine)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "oauth2-redirect.html")); !os.IsNotExist(err) {
+		t.Error("redirect page left behind after the flow was removed")
+	}
+	// A file the user wrote under that name is not Specyl's to delete.
+	custom := filepath.Join(dir, "oauth2-redirect.js")
+	if err := os.WriteFile(custom, []byte("// mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := gen.Generate(spec(machine)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(custom); err != nil {
+		t.Error("a user's own oauth2-redirect.js was removed")
 	}
 }
